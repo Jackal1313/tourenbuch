@@ -11,7 +11,11 @@
 // Touren
 // ---------------------------------------------------------------------------
 
-export const TOUR_STATUSES = ["planned", "done", "aborted"] as const;
+/**
+ * `idea` = Tourenidee (kein Datum noetig), `done` = gemachte Tour. Abgebrochene Touren sind
+ * `done` mit Flag `tours.aborted`.
+ */
+export const TOUR_STATUSES = ["idea", "done"] as const;
 export type TourStatus = (typeof TOUR_STATUSES)[number];
 
 /**
@@ -38,36 +42,20 @@ export const TOUR_SOURCES = ["manual", "gpx", "url", "strava"] as const;
 export type TourSource = (typeof TOUR_SOURCES)[number];
 
 /**
- * Sichtbarkeit einer Tour (Regeln zentral in `lib/authz.ts`):
- * - `private`:   Besitzer + Teilnehmer
- * - `groups`:    zusaetzlich Mitglieder der Gruppen aus `tour_shares`
+ * Sichtbarkeit einer Tour bzw. Liste (Regeln zentral in `lib/authz.ts`):
+ * - `private`:   Besitzer + ausdruecklich freigegebene Nutzer (`tour_user_shares`/`list_user_shares`),
+ *                bei Touren zusaetzlich App-Nutzer-Begleitung und Leser einer Liste mit der Tour
  * - `all_users`: alle angemeldeten Nutzer
  */
-export const TOUR_VISIBILITIES = ["private", "groups", "all_users"] as const;
+export const TOUR_VISIBILITIES = ["private", "all_users"] as const;
 export type TourVisibility = (typeof TOUR_VISIBILITIES)[number];
 
-export const PARTICIPANT_STATUSES = ["invited", "accepted", "maybe", "declined"] as const;
-export type ParticipantStatus = (typeof PARTICIPANT_STATUSES)[number];
-
-/**
- * Plan-Werte einer geplanten Tour, eingefroren beim Wechsel auf "gemacht"
- * (Vergleich Plan vs. Ist in der Detailansicht).
- */
-export interface PlanSnapshot {
-  date: string | null;
-  endDate: string | null;
-  distanceM: number | null;
-  ascentM: number | null;
-  descentM: number | null;
-  durationS: number | null;
-  maxAltM: number | null;
-}
+/** Ziel eines geheimen Freigabe-Links (`share_links`). */
+export const SHARE_LINK_KINDS = ["tour", "list"] as const;
+export type ShareLinkKind = (typeof SHARE_LINK_KINDS)[number];
 
 export const PEAK_ROUTE_ROLES = ["up", "down"] as const;
 export type PeakRouteRole = (typeof PEAK_ROUTE_ROLES)[number];
-
-export const GROUP_ROLES = ["owner", "member"] as const;
-export type GroupRole = (typeof GROUP_ROLES)[number];
 
 // ---------------------------------------------------------------------------
 // Geometrie

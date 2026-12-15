@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowDownIcon, ArrowUpIcon, CalendarPlusIcon, ClockIcon, DownloadIcon, HouseIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ClockIcon, DownloadIcon, HouseIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon, TriangleAlertIcon } from "lucide-react";
 import { DeleteTourButton } from "@/components/tours/delete-tour-button";
 import { DifficultyBadge } from "@/components/tours/difficulty-badge";
-import { ChecklistCard } from "@/components/planning/checklist-card";
-import { MarkDoneDialog } from "@/components/planning/mark-done-dialog";
-import { ParticipantsCard } from "@/components/planning/participants-card";
-import { PlanCompareCard } from "@/components/planning/plan-compare-card";
+import { ChecklistCard } from "@/components/tours/checklist-card";
 import { HutSuggestionsCard } from "@/components/tours/hut-suggestions-card";
 import { PhotoGallery } from "@/components/tours/photo-gallery";
 import { StatusBadge } from "@/components/tours/status-badge";
@@ -16,13 +13,12 @@ import { WeatherCard, weatherViewFromData, weatherViewFromRow, type WeatherView 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { berlinDate as berlinDateOf, berlinTime, formatDateDE, formatDuration, todayBerlin } from "@/lib/dates";
-import { formatDurationInput, kmInput } from "@/lib/plan-inputs";
 import { listChecklist, canUserEditChecklist } from "@/lib/db/repos/checklist";
-import { listInvitableUsers, listParticipants } from "@/lib/db/repos/participants";
+import { listTourCompanions } from "@/lib/db/repos/companions";
 import { listTourPhotos } from "@/lib/db/repos/photos";
 import { getInboxForTour } from "@/lib/db/repos/strava";
 import { getHutSuggestions, listTourHuts } from "@/lib/db/repos/tour-huts";
-import { getTourDetail, getTourShareGroups } from "@/lib/db/repos/tours";
+import { getTourDetail } from "@/lib/db/repos/tours";
 import { getWeather } from "@/lib/db/repos/weather";
 import { SCALES } from "@/lib/difficulty";
 import { formatKm, formatMeters } from "@/lib/format";
@@ -59,28 +55,26 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
   const { tour, peaks, difficulties, canEdit, isOwner, ownerName } = detail;
 
   const location = pickWeatherLocation(tour, peaks, (osmId) => getPeakById(osmId));
-  const [stored, participants, invitable, checklist, checklistAccess, shareGroups, tourHuts, photos, hutSuggestions, stravaInbox] = await Promise.all([
+  const [stored, companions, checklist, checklistAccess, tourHuts, photos, hutSuggestions, stravaInbox] = await Promise.all([
     getWeather(tour.id),
-    listParticipants(user.id, tour.id),
-    listInvitableUsers(user.id, tour.id),
+    listTourCompanions(user.id, tour.id),
     listChecklist(user.id, tour.id),
     canUserEditChecklist(user.id, tour.id),
-    getTourShareGroups(user.id, tour.id),
     listTourHuts(user.id, tour.id),
     listTourPhotos(user.id, tour.id),
     isOwner ? getHutSuggestions(user.id, tour.id) : Promise.resolve(null),
     isOwner && tour.source === "strava" ? getInboxForTour(user.id, tour.id) : Promise.resolve(null),
   ]);
-  const isPlanned = tour.status === "planned";
+  const isIdea = tour.status === "idea";
 
   let weatherMode: "stored" | "forecast" | "none" = "none";
   let weatherView: WeatherView | null = null;
   let emptyHint: string | undefined;
-  if (tour.status === "planned") {
+  if (isIdea) {
     if (!tour.date) emptyHint = "Mit einem Datum und einem Gipfel oder Track gibt es hier eine Vorhersage.";
     else if (!location) emptyHint = "Für die Vorhersage fehlt ein Gipfel oder ein Track.";
     else if (!selectWeatherEndpoint(tour.date)) emptyHint = "Die Vorhersage reicht höchstens 16 Tage voraus.";
-    else if (tour.date < todayBerlin()) emptyHint = "Das Datum liegt in der Vergangenheit. Markiere die Tour als „gemacht“, um das tatsächliche Wetter zu erhalten.";
+    else if (tour.date < todayBerlin()) emptyHint = "Das Datum liegt in der Vergangenheit. Trage die Tour als „gemacht“ ein, um das tatsächliche Wetter zu erhalten.";
     else {
       try {
         const data = await fetchWeather(
@@ -108,7 +102,7 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
   } else {
     emptyHint = "Das Wetter wird automatisch geholt, sobald der Job gelaufen ist. Oder jetzt abrufen.";
   }
-  const autoPossible = tour.status !== "planned" && Boolean(tour.date) && Boolean(location) && Boolean(tour.date && selectWeatherEndpoint(tour.date));
+  const autoPossible = !isIdea && Boolean(tour.date) && Boolean(location) && Boolean(tour.date && selectWeatherEndpoint(tour.date));
 
   const dateText =
     tour.date && tour.endDate && tour.endDate > tour.date
@@ -126,7 +120,7 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
     <div className="space-y-5">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <StatusBadge status={tour.status} />
+          <StatusBadge status={tour.status} aborted={tour.aborted} />
           <time className="tabular-nums">{dateText}</time>
           {tour.startedAt && <span className="tabular-nums">· Start {berlinTime(tour.startedAt)} Uhr</span>}
           <span>· {TOUR_TYPE_LABELS[tour.type] ?? tour.type}</span>
@@ -134,27 +128,6 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
         </div>
         <h1 className="text-3xl font-semibold">{tour.title}</h1>
         <div className="flex flex-wrap gap-2">
-          {canEdit && isPlanned && (
-            <MarkDoneDialog
-              tourId={tour.id}
-              defaults={{
-                date: tour.date && tour.date <= todayBerlin() ? tour.date : todayBerlin(),
-                distanceKm: kmInput(tour.distanceM),
-                ascentM: tour.ascentM == null ? "" : String(tour.ascentM),
-                descentM: tour.descentM == null ? "" : String(tour.descentM),
-                duration: formatDurationInput(tour.durationS),
-                maxAltM: tour.maxAltM == null ? "" : String(tour.maxAltM),
-                today: todayBerlin(),
-              }}
-            />
-          )}
-          {isPlanned && tour.date && (
-            <Button asChild variant="outline">
-              <a href={`/api/tours/${tour.id}/ics`} download>
-                <CalendarPlusIcon aria-hidden /> Kalender (.ics)
-              </a>
-            </Button>
-          )}
           {tour.track && (
             <Button asChild variant="outline">
               <a href={`/api/tours/${tour.id}/gpx`} download>
@@ -285,25 +258,18 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
         emptyHint={emptyHint}
       />
 
-      {tour.plan && (
-        <PlanCompareCard
-          plan={tour.plan}
-          actual={{ date: tour.date, endDate: tour.endDate, distanceM: tour.distanceM, ascentM: tour.ascentM, descentM: tour.descentM, durationS: tour.durationS, maxAltM: tour.maxAltM }}
-        />
+      {companions.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Begleitung</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p>{companions.map((c) => c.name).join(", ")}</p>
+          </CardContent>
+        </Card>
       )}
 
-      {(isPlanned || participants.length > 0) && (
-        <ParticipantsCard
-          tourId={tour.id}
-          ownerName={ownerName}
-          participants={participants}
-          invitable={invitable}
-          isOwner={isOwner}
-          currentUserId={user.id}
-        />
-      )}
-
-      {(isPlanned || checklist.length > 0) && (
+      {((isIdea && checklistAccess.allowed) || checklist.length > 0) && (
         <ChecklistCard tourId={tour.id} tourType={tour.type} items={checklist} canEdit={checklistAccess.allowed} />
       )}
 
@@ -319,9 +285,7 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
       )}
 
       <p className="text-xs text-muted-foreground">
-        {TOUR_VISIBILITY_LABELS[tour.visibility]}
-        {tour.visibility === "groups" && shareGroups.length > 0 ? ` (${shareGroups.map((g) => g.name).join(", ")})` : ""}
-        {tour.visibility === "groups" && isOwner && shareGroups.length === 0 ? " (keine Gruppe ausgewählt)" : ""} · Quelle: {TOUR_SOURCE_LABELS[tour.source]}
+        {TOUR_VISIBILITY_LABELS[tour.visibility]} · Quelle: {TOUR_SOURCE_LABELS[tour.source]}
         {tour.sourceUrl ? (
           <>
             {" · "}

@@ -5,9 +5,10 @@
  */
 export * from "./enums";
 export * from "./auth";
-export * from "./groups";
 export * from "./tours";
 export * from "./huts";
+export * from "./sharing";
+export * from "./import-events";
 export * from "./strava";
 export * from "./jobs";
 export * from "./rate-limits";

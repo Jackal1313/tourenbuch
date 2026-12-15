@@ -1,6 +1,7 @@
 /**
  * Lesezugriffe fuer Statistik und Gipfelbuch. Beides betrifft nur die EIGENEN, gemachten Touren
- * (`owner_id = userId`, `status = 'done'`); fremde (geteilte) Touren zaehlen nicht.
+ * (`owner_id = userId`, `status = 'done'`); fremde (geteilte) Touren und Ideen zaehlen nicht.
+ * Abgebrochene Touren zaehlen in der Statistik, aber nicht im Gipfelbuch (Gipfel nicht erreicht).
  */
 import "server-only";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -45,7 +46,7 @@ export async function listOwnDoneToursForStats(userId: string): Promise<StatTour
   }));
 }
 
-/** Gipfelzeilen aller eigenen gemachten Touren (Eingabe fuer `groupPeakBook`). */
+/** Gipfelzeilen aller eigenen gemachten, nicht abgebrochenen Touren (Eingabe fuer `groupPeakBook`). */
 export async function listOwnPeakBookRows(userId: string): Promise<PeakBookRow[]> {
   return db
     .select({
@@ -60,6 +61,6 @@ export async function listOwnPeakBookRows(userId: string): Promise<PeakBookRow[]
     })
     .from(tourPeaks)
     .innerJoin(tours, eq(tours.id, tourPeaks.tourId))
-    .where(ownDone(userId))
+    .where(and(ownDone(userId), eq(tours.aborted, false)))
     .orderBy(asc(tourPeaks.sortOrder));
 }

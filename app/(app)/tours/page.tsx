@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDaysIcon, DownloadIcon, FileArchiveIcon, MountainIcon, PlusIcon, UploadIcon } from "lucide-react";
+import { DownloadIcon, FileArchiveIcon, MountainIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { TourCard } from "@/components/tours/tour-card";
 import { TourFiltersBar } from "@/components/tours/tour-filters";
 import { Button } from "@/components/ui/button";
@@ -54,11 +54,6 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
           <Button asChild variant="ghost" size="sm" title="Alle angezeigten Touren mit Track als ZIP (höchstens 150)">
             <a href={zipHref} download>
               <FileArchiveIcon aria-hidden /> GPX (ZIP)
-            </a>
-          </Button>
-          <Button asChild variant="ghost" size="sm" title="Alle geplanten Touren mit Datum als Kalenderdatei">
-            <a href="/api/export/planned.ics" download>
-              <CalendarDaysIcon aria-hidden /> Geplante Touren (.ics)
             </a>
           </Button>
           <Button asChild variant="ghost" size="sm" title="Zahlen mit Dezimalkomma (Excel DE)">

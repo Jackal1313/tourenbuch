@@ -7,14 +7,12 @@
 import {
   BarChart3Icon,
   BookOpenIcon,
-  HeartIcon,
   HouseIcon,
   MapIcon,
   MountainIcon,
   RefreshCwIcon,
   SettingsIcon,
   ShieldIcon,
-  UsersIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -31,8 +29,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/tours", label: "Touren", icon: MountainIcon, mobile: "bar" },
   { href: "/map", label: "Karte", icon: MapIcon, mobile: "bar" },
   { href: "/huts", label: "Hütten", icon: HouseIcon, mobile: "bar" },
-  { href: "/groups", label: "Gruppen", icon: UsersIcon, mobile: "bar" },
-  { href: "/wishlist", label: "Wunschliste", icon: HeartIcon, mobile: "more" },
   { href: "/stats", label: "Statistik", icon: BarChart3Icon, mobile: "more" },
   { href: "/peaks", label: "Gipfelbuch", icon: BookOpenIcon, mobile: "more" },
   { href: "/strava", label: "Strava", icon: RefreshCwIcon, mobile: "more" },

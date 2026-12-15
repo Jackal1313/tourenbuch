@@ -5,13 +5,13 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MapTour } from "@/lib/db/repos/tours";
 import { formatDateDE } from "@/lib/dates";
-import { TOUR_STATUS_LABELS, TOUR_TYPE_LABELS } from "@/lib/labels";
+import { TOUR_ABORTED_LABEL, TOUR_STATUS_LABELS, TOUR_TYPE_LABELS } from "@/lib/labels";
 import { TOUR_STATUSES, type TourStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { STYLE, type BaseLayer } from "./map-base";
 
-/** Statusfarben laut Farbthema: gemacht Latschengruen, geplant Alpengluehen, abgebrochen Fels. */
-const STATUS_COLOR: Record<TourStatus, string> = { done: "#1F4D3A", planned: "#E0684B", aborted: "#5B6670" };
+/** Statusfarben laut Farbthema: gemacht Latschengruen, Idee Alpengluehen. */
+const STATUS_COLOR: Record<TourStatus, string> = { done: "#1F4D3A", idea: "#E0684B" };
 const SRC = "tours";
 
 function toGeoJson(tours: MapTour[]): GeoJSON.FeatureCollection {
@@ -37,7 +37,7 @@ function popupContent(t: MapTour): HTMLElement {
   a.style.cssText = "font-weight:600;color:#1F4D3A;text-decoration:underline";
   const meta = document.createElement("div");
   meta.style.cssText = "margin-top:2px;font-size:12px;color:#5B6670";
-  meta.textContent = [TOUR_STATUS_LABELS[t.status], t.date ? formatDateDE(t.date) : null, TOUR_TYPE_LABELS[t.type] ?? t.type, t.isOwner ? null : `von ${t.ownerName}`]
+  meta.textContent = [t.status === "done" && t.aborted ? TOUR_ABORTED_LABEL : TOUR_STATUS_LABELS[t.status], t.date ? formatDateDE(t.date) : null, TOUR_TYPE_LABELS[t.type] ?? t.type, t.isOwner ? null : `von ${t.ownerName}`]
     .filter(Boolean)
     .join(" · ");
   root.append(a, meta);
@@ -52,7 +52,7 @@ export function OverviewMap({ tours }: { tours: MapTour[] }) {
   const toursRef = useRef(tours);
   const [base, setBase] = useState<BaseLayer>("topo");
   const [ready, setReady] = useState(false);
-  const [shown, setShown] = useState<Record<TourStatus, boolean>>({ done: true, planned: true, aborted: true });
+  const [shown, setShown] = useState<Record<TourStatus, boolean>>({ done: true, idea: true });
 
   const located = useMemo(() => tours.filter((t) => t.track.length >= 2 || t.start), [tours]);
   const visible = useMemo(() => located.filter((t) => shown[t.status]), [located, shown]);
@@ -70,7 +70,7 @@ export function OverviewMap({ tours }: { tours: MapTour[] }) {
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
-    const color: maplibregl.ExpressionSpecification = ["match", ["get", "status"], "done", STATUS_COLOR.done, "planned", STATUS_COLOR.planned, STATUS_COLOR.aborted];
+    const color: maplibregl.ExpressionSpecification = ["match", ["get", "status"], "done", STATUS_COLOR.done, STATUS_COLOR.idea];
 
     map.on("load", () => {
       map.addSource(SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] } });

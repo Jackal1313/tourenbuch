@@ -24,16 +24,16 @@ const jpeg = (size = 100) => {
 };
 
 describe("Foto-Authz", () => {
-  const tour: TourAccessInfo = { ownerId: "o", visibility: "groups", participantIds: ["p"], sharedGroupIds: ["g1"] };
+  const tour: TourAccessInfo = { ownerId: "o", visibility: "private", sharedUserIds: ["p"], companionUserIds: ["m"], lists: [] };
   it("lesen wie die Tour", () => {
     expect(canViewTourPhoto("o", tour)).toBe(true);
     expect(canViewTourPhoto("p", tour)).toBe(true);
-    expect(canViewTourPhoto("m", tour, ["g1"])).toBe(true);
-    expect(canViewTourPhoto("x", tour, ["g2"])).toBe(false);
+    expect(canViewTourPhoto("m", tour)).toBe(true);
+    expect(canViewTourPhoto("x", tour)).toBe(false);
     expect(canViewTourPhoto(null, tour)).toBe(false);
-    expect(canViewTourPhoto("x", { ...tour, visibility: "private" })).toBe(false);
+    expect(canViewTourPhoto("x", { ...tour, visibility: "all_users" })).toBe(true);
   });
-  it("verwalten nur Besitzer (nicht Teilnehmer, nicht Gruppenmitglieder)", () => {
+  it("verwalten nur Besitzer (nicht Freigegebene, nicht Begleitung)", () => {
     expect(canManageTourPhotos("o", tour)).toBe(true);
     expect(canManageTourPhotos("p", tour)).toBe(false);
     expect(canManageTourPhotos("m", tour)).toBe(false);

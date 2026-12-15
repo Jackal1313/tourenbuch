@@ -18,8 +18,8 @@ describe.skipIf(!TEST_DB)("Datenbank (Integration)", () => {
     queue: typeof import("@/lib/jobs/queue");
     runner: typeof import("@/lib/jobs/runner");
   };
-  const ids = { a: "", b: "", c: "", group: "" };
-  const tourIds = { private: "", groups: "", groupsUnshared: "", allUsers: "", participant: "" };
+  const ids = { a: "", b: "", c: "" };
+  const tourIds = { private: "", shared: "", allUsers: "", companion: "", inSharedList: "", inPrivateList: "" };
 
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB;
@@ -29,7 +29,7 @@ describe.skipIf(!TEST_DB)("Datenbank (Integration)", () => {
     const client = postgres(TEST_DB!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(client), { migrationsFolder: "drizzle" });
     await client.unsafe(
-      "truncate users, invites, groups, tours, jobs restart identity cascade",
+      "truncate users, invites, tours, jobs restart identity cascade",
     );
     await client.end();
 
@@ -49,21 +49,31 @@ describe.skipIf(!TEST_DB)("Datenbank (Integration)", () => {
       .values([{ email: "a@test.local" }, { email: "b@test.local" }, { email: "c@test.local" }])
       .returning();
     Object.assign(ids, { a: a.id, b: b.id, c: c.id });
-    const [g] = await db.insert(s.groups).values({ name: "Seilschaft", createdBy: a.id }).returning();
-    ids.group = g.id;
-    await db.insert(s.groupMembers).values({ groupId: g.id, userId: a.id, role: "owner" });
-
-    const mk = (title: string, visibility: "private" | "groups" | "all_users") =>
+    const mk = (title: string, visibility: "private" | "all_users") =>
       m.tours.createTour(ids.b, { title, visibility, date: "2026-07-01", status: "done" });
     tourIds.private = (await mk("B privat", "private")).id;
-    tourIds.groups = (await mk("B fuer Gruppe", "groups")).id;
-    tourIds.groupsUnshared = (await mk("B Gruppen ohne Freigabe", "groups")).id;
+    tourIds.shared = (await mk("B an A geteilt", "private")).id;
     tourIds.allUsers = (await mk("B fuer alle", "all_users")).id;
-    tourIds.participant = (await mk("B mit A als Teilnehmer", "private")).id;
-    await db.insert(s.tourShares).values({ tourId: tourIds.groups, groupId: g.id, sharedBy: ids.b });
-    // Freigabe an eine Gruppe, wirkt aber nicht, weil Tour privat ist
-    await db.insert(s.tourShares).values({ tourId: tourIds.private, groupId: g.id, sharedBy: ids.b });
-    await db.insert(s.tourParticipants).values({ tourId: tourIds.participant, userId: ids.a, status: "accepted" });
+    tourIds.companion = (await mk("B mit A als Begleitung", "private")).id;
+    tourIds.inSharedList = (await mk("B in geteilter Liste", "private")).id;
+    tourIds.inPrivateList = (await mk("B in privater Liste", "private")).id;
+    await db.insert(s.tourUserShares).values({ tourId: tourIds.shared, userId: ids.a, createdBy: ids.b });
+    await db.insert(s.tourCompanions).values([
+      { tourId: tourIds.companion, userId: ids.a },
+      { tourId: tourIds.private, name: "Freitext ohne Zugriff" },
+    ]);
+    const [shared, priv] = await db
+      .insert(s.tourLists)
+      .values([
+        { ownerId: ids.b, name: "Geteilt" },
+        { ownerId: ids.b, name: "Privat" },
+      ])
+      .returning();
+    await db.insert(s.listUserShares).values({ listId: shared!.id, userId: ids.a, createdBy: ids.b });
+    await db.insert(s.tourListItems).values([
+      { listId: shared!.id, tourId: tourIds.inSharedList },
+      { listId: priv!.id, tourId: tourIds.inPrivateList },
+    ]);
   });
 
   afterAll(async () => {
@@ -74,19 +84,20 @@ describe.skipIf(!TEST_DB)("Datenbank (Integration)", () => {
     const titlesFor = async (userId: string, filters = {}) =>
       (await m.tours.listVisibleTours(userId, filters)).map((t) => t.title).sort();
 
-    expect(await titlesFor(ids.a)).toEqual(["B fuer Gruppe", "B fuer alle", "B mit A als Teilnehmer"].sort());
+    expect(await titlesFor(ids.a)).toEqual(["B an A geteilt", "B fuer alle", "B in geteilter Liste", "B mit A als Begleitung"].sort());
     expect(await titlesFor(ids.c)).toEqual(["B fuer alle"]);
-    expect(await titlesFor(ids.b)).toHaveLength(5);
-    expect(await titlesFor(ids.b, { scope: "shared" })).toEqual([]);
-    expect(await titlesFor(ids.a, { scope: "own" })).toEqual([]);
+    expect(await titlesFor(ids.b)).toHaveLength(6);
+    expect(await titlesFor(ids.b, { tab: "shared" })).toEqual([]);
+    expect(await titlesFor(ids.a, { tab: "done" })).toEqual([]);
+    expect(await titlesFor(ids.a, { tab: "shared" })).toHaveLength(4);
     expect(await titlesFor(ids.a, { search: "alle" })).toEqual(["B fuer alle"]);
   });
 
-  it("getTourForUser: A sieht private Tour von B nicht, Gruppenfreigabe greift", async () => {
+  it("getTourForUser: A sieht private Tour von B nicht, Freigabe greift", async () => {
     expect(await m.tours.getTourForUser(ids.a, tourIds.private)).toBeNull();
-    expect(await m.tours.getTourForUser(ids.a, tourIds.groupsUnshared)).toBeNull();
-    const shared = await m.tours.getTourForUser(ids.a, tourIds.groups);
-    expect(shared?.tour.title).toBe("B fuer Gruppe");
+    expect(await m.tours.getTourForUser(ids.a, tourIds.inPrivateList)).toBeNull();
+    const shared = await m.tours.getTourForUser(ids.a, tourIds.shared);
+    expect(shared?.tour.title).toBe("B an A geteilt");
     expect(shared?.canEdit).toBe(false);
     expect((await m.tours.getTourForUser(ids.b, tourIds.private))?.canEdit).toBe(true);
     expect(await m.tours.getTourForUser(ids.a, "keine-uuid")).toBeNull();
@@ -101,11 +112,10 @@ describe.skipIf(!TEST_DB)("Datenbank (Integration)", () => {
   it("SQL-Regel und pure Regel stimmen ueberein", async () => {
     const { canReadTour } = await import("@/lib/authz");
     for (const userId of [ids.a, ids.b, ids.c]) {
-      const groupIds = await m.tours.getUserGroupIds(userId);
       for (const tourId of Object.values(tourIds)) {
         const info = await m.tours.getTourAccessInfo(tourId);
         const sqlResult = (await m.tours.getTourForUser(userId, tourId)) !== null;
-        expect(sqlResult, `${userId} / ${tourId}`).toBe(canReadTour(userId, info!, groupIds));
+        expect(sqlResult, `${userId} / ${tourId}`).toBe(canReadTour(userId, info!));
       }
     }
   });

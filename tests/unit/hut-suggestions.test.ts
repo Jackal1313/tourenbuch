@@ -15,7 +15,7 @@ const mode = (o: Partial<HutSuggestionState> = {}) => hutSuggestionMode({ ...bas
 describe("hutSuggestionMode", () => {
   it("schlaegt bei Track ohne Huetten Track-Vorschlaege vor", () => {
     expect(mode()).toBe("track");
-    expect(mode({ status: "planned" })).toBe("track");
+    expect(mode({ status: "idea" })).toBe("track");
   });
   it("nur fuer den Besitzer", () => {
     expect(mode({ userId: "u2" })).toBeNull();
@@ -31,8 +31,7 @@ describe("hutSuggestionMode", () => {
   });
   it("Besuchsbestaetigung nur bei gemachten Touren mit Huetten ohne Besuch", () => {
     expect(mode({ hutCount: 2, unvisitedCount: 1 })).toBe("confirm");
-    expect(mode({ hutCount: 2, unvisitedCount: 1, status: "aborted" })).toBe("confirm");
-    expect(mode({ hutCount: 2, unvisitedCount: 1, status: "planned" })).toBeNull();
+    expect(mode({ hutCount: 2, unvisitedCount: 1, status: "idea" })).toBeNull();
     expect(mode({ hutCount: 2, unvisitedCount: 1, hasTrack: false })).toBe("confirm");
   });
 });

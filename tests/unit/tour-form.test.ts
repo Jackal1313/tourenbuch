@@ -44,8 +44,8 @@ describe("Tourformular-Validierung", () => {
     const early = parseTourFormData(fd({ ...base, endDate: "2026-06-30" }));
     expect(early.ok).toBe(false);
     if (!early.ok) expect(early.fieldErrors.endDate).toBeTruthy();
-    expect(parseTourFormData(fd({ title: "x", status: "planned", type: "hike", visibility: "private", endDate: "2026-07-02" })).ok).toBe(false);
-    expect(parseTourFormData(fd({ title: "x", status: "planned", type: "hike", visibility: "private", startTime: "08:00" })).ok).toBe(false);
+    expect(parseTourFormData(fd({ title: "x", status: "idea", type: "hike", visibility: "private", endDate: "2026-07-02" })).ok).toBe(false);
+    expect(parseTourFormData(fd({ title: "x", status: "idea", type: "hike", visibility: "private", startTime: "08:00" })).ok).toBe(false);
     expect(parseTourFormData(fd({ ...base, endDate: "2026-07-03" })).ok).toBe(true);
   });
 
@@ -71,32 +71,33 @@ describe("Tourformular-Validierung", () => {
   });
 });
 
-describe("Freigabe-Gruppen im Formular", () => {
-  const base = () => {
+describe("Status und Abbruch im Formular", () => {
+  const base = (status: string, visibility = "private") => {
     const fd = new FormData();
     fd.set("title", "T");
-    fd.set("status", "planned");
+    fd.set("status", status);
     fd.set("type", "hike");
-    fd.set("visibility", "groups");
+    fd.set("visibility", visibility);
     return fd;
   };
 
-  it("liest shareGroupIds (ohne Dubletten) aus mehreren Feldern", () => {
-    const fd = base();
-    const a = "11111111-1111-4111-8111-111111111111";
-    const b = "22222222-2222-4222-8222-222222222222";
-    fd.append("shareGroupIds", a);
-    fd.append("shareGroupIds", b);
-    fd.append("shareGroupIds", a);
-    const r = parseTourFormData(fd);
-    expect(r.ok && r.input.shareGroupIds).toEqual([a, b]);
+  it("abgebrochen nur bei gemachten Touren", () => {
+    const done = base("done");
+    done.set("aborted", "on");
+    const r = parseTourFormData(done);
+    expect(r.ok && r.input.aborted).toBe(true);
+    const idea = base("idea");
+    idea.set("aborted", "on");
+    const r2 = parseTourFormData(idea);
+    expect(r2.ok && r2.input.aborted).toBe(false);
+    const plain = parseTourFormData(base("done"));
+    expect(plain.ok && plain.input.aborted).toBe(false);
   });
 
-  it("ohne Auswahl leer, ungueltige IDs lehnen ab", () => {
-    const r = parseTourFormData(base());
-    expect(r.ok && r.input.shareGroupIds).toEqual([]);
-    const fd = base();
-    fd.append("shareGroupIds", "kaputt");
-    expect(parseTourFormData(fd).ok).toBe(false);
+  it("alte Werte (geplant, Gruppen) werden abgelehnt", () => {
+    expect(parseTourFormData(base("planned")).ok).toBe(false);
+    expect(parseTourFormData(base("aborted")).ok).toBe(false);
+    expect(parseTourFormData(base("done", "groups")).ok).toBe(false);
+    expect(parseTourFormData(base("idea", "all_users")).ok).toBe(true);
   });
 });

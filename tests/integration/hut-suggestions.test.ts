@@ -45,7 +45,7 @@ describe.skipIf(!TEST_DB)("Huettenvorschlaege (Integration)", () => {
     const postgres = (await import("postgres")).default;
     const client = postgres(TEST_DB!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(client), { migrationsFolder: "drizzle" });
-    await client.unsafe("truncate users, invites, groups, tours, routes, jobs, huts_custom, hut_overrides, strava_inbox restart identity cascade");
+    await client.unsafe("truncate users, invites, tours, routes, jobs, huts_custom, hut_overrides, strava_inbox restart identity cascade");
     await client.end();
     const orm = await import("drizzle-orm");
     eqId = (col, v) => orm.eq(col as never, v);
@@ -115,12 +115,12 @@ describe.skipIf(!TEST_DB)("Huettenvorschlaege (Integration)", () => {
     expect(await visitRows(id)).toMatchObject([{ kind: "stop", nights: 0, date: "2026-07-10" }]);
   });
 
-  it("geplante Tour: tour_huts, aber keine Besuche; nach 'gemacht' Besuchsbestaetigung per Klick", async () => {
-    const id = await mkTour(u.a, { status: "planned", date: "2026-07-01" });
+  it("Idee: tour_huts, aber keine Besuche; nach 'gemacht' Besuchsbestaetigung per Klick", async () => {
+    const id = await mkTour(u.a, { status: "idea", date: "2026-07-01" });
     const res = await m.th.acceptTrackHutSuggestions(u.a, id, [{ ref: hut1, kind: "overnight", date: null }]);
     expect(res).toEqual({ ok: true, huts: 1, visits: 0 });
     expect(await visitRows(id)).toHaveLength(0);
-    expect(await m.th.getHutSuggestions(u.a, id)).toBeNull(); // geplant: noch nichts zu bestaetigen
+    expect(await m.th.getHutSuggestions(u.a, id)).toBeNull(); // Idee: noch nichts zu bestaetigen
     expect(await m.th.confirmTourHutVisits(u.a, id, [{ ref: hut1, date: null }])).toEqual({ ok: false, error: "not_available" });
 
     expect(await m.tours.markTourDone(u.a, id, { date: "2026-07-02" })).not.toBeNull();

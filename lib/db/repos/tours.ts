@@ -5,23 +5,27 @@
  */
 import "server-only";
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
-import { canEditTour, shareableGroupIds, tourOwnedBy, tourReadableBy, type TourAccessInfo } from "../../authz";
-import { planSnapshot } from "../../plan";
+import { canEditTour, tourOwnedBy, tourReadableBy, type TourAccessInfo } from "../../authz";
+import type { CompanionInput } from "../../companions";
+import { isIsoDate } from "../../dates";
 import { gradesFrom, type TourFilters } from "../../tour-filters";
 import type { DifficultyScale, LngLat, PeakRouteRole } from "../../types";
 import { db } from "../index";
 import {
-  groupMembers,
-  groups,
+  listUserShares,
+  tourCompanions,
   tourDifficulties,
-  tourParticipants,
+  tourListItems,
+  tourLists,
   tourPeaks,
   tours,
-  tourShares,
+  tourUserShares,
   tourWeather,
   users,
 } from "../schema";
+import { listCompanionsForTours, replaceTourCompanionsTx } from "./companions";
 import { resolveRoute, type RouteInput } from "./routes";
+import { replaceTourUserSharesTx } from "./shares";
 import { syncTourHuts, type TourHutWrite } from "./tour-huts";
 
 export type { TourFilters };
@@ -34,6 +38,7 @@ const listColumns = {
   id: tours.id,
   ownerId: tours.ownerId,
   status: tours.status,
+  aborted: tours.aborted,
   title: tours.title,
   date: tours.date,
   endDate: tours.endDate,
@@ -64,8 +69,10 @@ function escapeLike(s: string): string {
 
 export function buildTourFilterConditions(userId: string, filters: TourFilters = {}): SQL[] {
   const conds: SQL[] = [tourReadableBy(userId)];
-  if (filters.scope === "own") conds.push(tourOwnedBy(userId));
-  if (filters.scope === "shared") conds.push(sql`${tours.ownerId} <> ${userId}`);
+  if (filters.tab === "ideas") conds.push(tourOwnedBy(userId), eq(tours.status, "idea"));
+  if (filters.tab === "done") conds.push(tourOwnedBy(userId), eq(tours.status, "done"));
+  if (filters.tab === "shared") conds.push(sql`${tours.ownerId} <> ${userId}`);
+  if (filters.aborted !== undefined) conds.push(eq(tours.aborted, filters.aborted));
   if (filters.person) conds.push(eq(tours.ownerId, filters.person));
   if (filters.status) {
     const s = Array.isArray(filters.status) ? filters.status : [filters.status];
@@ -116,6 +123,34 @@ export async function listVisibleTours(userId: string, filters: TourFilters = {}
     .orderBy(...orderBy(filters))
     .limit(Math.min(filters.limit ?? 500, 2000))
     .offset(filters.offset ?? 0);
+  return enrichListRows(userId, rows);
+}
+
+/**
+ * Touren in vorgegebener Reihenfolge (z. B. Listen), nur fuer `userId` lesbare; unbekannte IDs
+ * fallen weg.
+ */
+export async function listToursByIds(userId: string, ids: readonly string[]): Promise<TourListItem[]> {
+  const wanted = ids.filter(isUuid);
+  if (!wanted.length) return [];
+  const rows = await db
+    .select({ ...listColumns, ownerName: sql<string | null>`coalesce(${users.displayName}, ${users.name}, ${users.email})` })
+    .from(tours)
+    .innerJoin(users, eq(users.id, tours.ownerId))
+    .where(and(inArray(tours.id, wanted), tourReadableBy(userId)));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return enrichListRows(
+    userId,
+    wanted.flatMap((id) => {
+      const r = byId.get(id);
+      return r ? [r] : [];
+    }),
+  );
+}
+
+type ListRow = { [K in keyof typeof listColumns]: TourRow[K] } & { ownerName: string | null };
+
+async function enrichListRows(userId: string, rows: ListRow[]): Promise<TourListItem[]> {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
 
@@ -235,26 +270,41 @@ export async function getTourDetail(userId: string, tourId: string): Promise<Tou
 
 /** Zugriffsinfo fuer die puren authz-Funktionen (z. B. in Tests oder komplexen Actions). */
 export async function getTourAccessInfo(tourId: string): Promise<TourAccessInfo | null> {
+  if (!isUuid(tourId)) return null;
   const [tour] = await db
     .select({ ownerId: tours.ownerId, visibility: tours.visibility })
     .from(tours)
     .where(eq(tours.id, tourId))
     .limit(1);
   if (!tour) return null;
-  const [participants, shares] = await Promise.all([
-    db.select({ userId: tourParticipants.userId }).from(tourParticipants).where(eq(tourParticipants.tourId, tourId)),
-    db.select({ groupId: tourShares.groupId }).from(tourShares).where(eq(tourShares.tourId, tourId)),
+  const [shares, companions, lists] = await Promise.all([
+    db.select({ userId: tourUserShares.userId }).from(tourUserShares).where(eq(tourUserShares.tourId, tourId)),
+    db
+      .select({ userId: tourCompanions.userId })
+      .from(tourCompanions)
+      .where(and(eq(tourCompanions.tourId, tourId), sql`${tourCompanions.userId} is not null`)),
+    db
+      .select({ id: tourLists.id, ownerId: tourLists.ownerId, visibility: tourLists.visibility })
+      .from(tourListItems)
+      .innerJoin(tourLists, eq(tourLists.id, tourListItems.listId))
+      .where(eq(tourListItems.tourId, tourId)),
   ]);
+  const listShares = lists.length
+    ? await db
+        .select({ listId: listUserShares.listId, userId: listUserShares.userId })
+        .from(listUserShares)
+        .where(inArray(listUserShares.listId, lists.map((l) => l.id)))
+    : [];
   return {
     ...tour,
-    participantIds: participants.map((p) => p.userId),
-    sharedGroupIds: shares.map((s) => s.groupId),
+    sharedUserIds: shares.map((s) => s.userId),
+    companionUserIds: companions.map((c) => c.userId!),
+    lists: lists.map((l) => ({
+      ownerId: l.ownerId,
+      visibility: l.visibility,
+      sharedUserIds: listShares.filter((x) => x.listId === l.id).map((x) => x.userId),
+    })),
   };
-}
-
-export async function getUserGroupIds(userId: string): Promise<string[]> {
-  const rows = await db.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId));
-  return rows.map((r) => r.groupId);
 }
 
 /** Neue Tour fuer `ownerId` anlegen (ohne Gipfel/Schwierigkeiten, siehe `saveTourWithRelations`). */
@@ -309,10 +359,12 @@ export interface TourWrite {
   difficulties: { scale: DifficultyScale; grade: string }[];
   peaks: PeakWrite[];
   /**
-   * Gruppen, an die geteilt wird (wirksam bei visibility = 'groups'). `undefined` = Freigaben
-   * unveraendert lassen. Gefiltert auf Gruppen, in denen der Besitzer Mitglied ist.
+   * App-Nutzer, an die die Tour freigegeben ist (`tour_user_shares`). `undefined` = unveraendert
+   * lassen. Unbekannte Nutzer und der Besitzer selbst werden ignoriert.
    */
-  shareGroupIds?: string[];
+  userShares?: string[];
+  /** Begleitung (App-Nutzer oder Freitext). `undefined` = unveraendert lassen. */
+  companions?: CompanionInput[];
   /**
    * Huetten der Tour samt bestaetigten Besuchen (`lib/db/repos/tour-huts.ts`). `undefined` = Huetten
    * und Besuche unveraendert lassen.
@@ -354,12 +406,14 @@ export async function saveTourWithRelations(
   newId?: string,
 ): Promise<TourRow | null> {
   if (tourId && !isUuid(tourId)) return null;
+  // Ideen sind nie abgebrochen
+  const fields = data.fields.status === "idea" ? { ...data.fields, aborted: false } : data.fields;
   return db.transaction(async (tx) => {
     let row: TourRow | undefined;
     if (tourId) {
       [row] = await tx
         .update(tours)
-        .set(data.fields)
+        .set(fields)
         .where(and(eq(tours.id, tourId), tourOwnedBy(userId)))
         .returning();
       if (!row) return null;
@@ -368,7 +422,7 @@ export async function saveTourWithRelations(
     } else {
       [row] = await tx
         .insert(tours)
-        .values({ ...data.fields, ...(newId ? { id: newId } : {}), ownerId: userId })
+        .values({ ...fields, ...(newId ? { id: newId } : {}), ownerId: userId })
         .returning();
     }
     if (!row) return null;
@@ -398,89 +452,60 @@ export async function saveTourWithRelations(
       await syncTourHuts(tx, userId, row.id, { type: row.type, date: row.date }, data.huts);
     }
 
-    if (data.shareGroupIds !== undefined) {
-      const memberOf = await tx.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId));
-      const allowed = shareableGroupIds(
-        data.shareGroupIds,
-        memberOf.map((m) => m.groupId),
-      );
-      await tx.delete(tourShares).where(eq(tourShares.tourId, row.id));
-      if (allowed.length) await tx.insert(tourShares).values(allowed.map((groupId) => ({ tourId: row.id, groupId, sharedBy: userId })));
-    }
+    if (data.userShares !== undefined) await replaceTourUserSharesTx(tx, userId, row.id, data.userShares);
+    if (data.companions !== undefined) await replaceTourCompanionsTx(tx, userId, row.id, data.companions);
     return row;
   });
 }
 
-/**
- * Gruppen, an die eine Tour geteilt ist. Der Besitzer sieht alle, andere Nutzer nur Gruppen,
- * in denen sie selbst Mitglied sind (Gruppennamen fremder Gruppen bleiben verborgen).
- */
-export async function getTourShareGroups(userId: string, tourId: string): Promise<{ id: string; name: string }[]> {
-  if (!isUuid(tourId)) return [];
-  const rows = await db
-    .select({ id: groups.id, name: groups.name, ownerId: tours.ownerId, memberId: groupMembers.userId })
-    .from(tourShares)
-    .innerJoin(tours, eq(tours.id, tourShares.tourId))
-    .innerJoin(groups, eq(groups.id, tourShares.groupId))
-    .leftJoin(groupMembers, and(eq(groupMembers.groupId, groups.id), eq(groupMembers.userId, userId)))
-    .where(and(eq(tourShares.tourId, tourId), tourReadableBy(userId)))
-    .orderBy(asc(groups.name));
-  return rows.filter((r) => r.ownerId === userId || r.memberId != null).map((r) => ({ id: r.id, name: r.name }));
-}
-
-/** Gruppen-IDs, an die die eigene Tour geteilt ist (fuer das Formular; nur Besitzer). */
-export async function getOwnTourShareGroupIds(userId: string, tourId: string): Promise<string[]> {
-  if (!isUuid(tourId)) return [];
-  const rows = await db
-    .select({ groupId: tourShares.groupId })
-    .from(tourShares)
-    .innerJoin(tours, eq(tours.id, tourShares.tourId))
-    .where(and(eq(tourShares.tourId, tourId), tourOwnedBy(userId)));
-  return rows.map((r) => r.groupId);
-}
-
-export interface ActualValues {
-  date?: string | null;
-  endDate?: string | null;
-  distanceM?: number | null;
-  ascentM?: number | null;
-  descentM?: number | null;
-  durationS?: number | null;
-  maxAltM?: number | null;
+export interface MarkDoneInput {
+  /** Tourdatum (ISO `YYYY-MM-DD`), Pflicht. */
+  date: string;
+  /** Abgebrochen (z. B. Umkehr vor dem Gipfel). */
+  aborted?: boolean;
+  /** Begleitung; `undefined` = vorhandene Begleitung behalten. */
+  companions?: CompanionInput[];
 }
 
 /**
- * Geplante Tour als gemacht markieren (nur Besitzer, nur Status `planned`): Plan-Werte werden
- * in `tours.plan` eingefroren, `actual` ueberschreibt die Kennzahlen (nicht angegebene bleiben).
- * Liefert die aktualisierte Tour oder null.
+ * Idee als gemacht eintragen (nur Besitzer, nur Status `idea`): Status `done`, Datum, Flag `aborted`,
+ * optional Begleitung. Ein Enddatum bleibt nur, wenn es nach dem neuen Datum liegt.
+ * Liefert die aktualisierte Tour oder null (nicht gefunden, nicht Besitzer, keine Idee, Datum ungueltig).
  */
-export async function markTourDone(userId: string, tourId: string, actual: ActualValues = {}): Promise<TourRow | null> {
-  if (!isUuid(tourId)) return null;
+export async function markTourDone(userId: string, tourId: string, input: MarkDoneInput): Promise<TourRow | null> {
+  if (!isUuid(tourId) || !isIsoDate(input.date)) return null;
   return db.transaction(async (tx) => {
     const [cur] = await tx
-      .select()
+      .select({ id: tours.id, endDate: tours.endDate })
       .from(tours)
-      .where(and(eq(tours.id, tourId), tourOwnedBy(userId), eq(tours.status, "planned")))
+      .where(and(eq(tours.id, tourId), tourOwnedBy(userId), eq(tours.status, "idea")))
       .for("update")
       .limit(1);
     if (!cur) return null;
-    const set: Partial<NewTour> = { status: "done", plan: cur.plan ?? planSnapshot(cur) };
-    for (const k of ["date", "endDate", "distanceM", "ascentM", "descentM", "durationS", "maxAltM"] as const) {
-      if (actual[k] !== undefined) (set as Record<string, unknown>)[k] = actual[k];
-    }
-    const [row] = await tx.update(tours).set(set).where(eq(tours.id, tourId)).returning();
+    const [row] = await tx
+      .update(tours)
+      .set({
+        status: "done",
+        date: input.date,
+        endDate: cur.endDate && cur.endDate > input.date ? cur.endDate : null,
+        aborted: Boolean(input.aborted),
+      })
+      .where(eq(tours.id, tourId))
+      .returning();
+    if (row && input.companions !== undefined) await replaceTourCompanionsTx(tx, userId, tourId, input.companions);
     return row ?? null;
   });
 }
 
 // ---------------------------------------------------------------------------
-// Karte und Kalender
+// Karte
 // ---------------------------------------------------------------------------
 
 export interface MapTour {
   id: string;
   title: string;
   status: TourRow["status"];
+  aborted: boolean;
   date: string | null;
   type: TourRow["type"];
   ownerName: string;
@@ -508,6 +533,7 @@ export async function listToursForMap(userId: string, filters: TourFilters = {})
       id: tours.id,
       title: tours.title,
       status: tours.status,
+      aborted: tours.aborted,
       date: tours.date,
       type: tours.type,
       ownerId: tours.ownerId,
@@ -526,6 +552,7 @@ export async function listToursForMap(userId: string, filters: TourFilters = {})
       id: r.id,
       title: r.title,
       status: r.status,
+      aborted: r.aborted,
       date: r.date,
       type: r.type,
       ownerName: r.ownerName,
@@ -534,76 +561,6 @@ export async function listToursForMap(userId: string, filters: TourFilters = {})
       start: r.startPoint ?? track[0] ?? null,
     };
   });
-}
-
-export interface PlannedTourForIcs {
-  id: string;
-  title: string;
-  date: string;
-  endDate: string | null;
-  startedAt: Date | null;
-  durationS: number | null;
-  type: TourRow["type"];
-  distanceM: number | null;
-  ascentM: number | null;
-  notes: string | null;
-  start: LngLat | null;
-  peaks: string[];
-  ownerName: string;
-}
-
-const icsColumns = {
-  id: tours.id,
-  title: tours.title,
-  date: tours.date,
-  endDate: tours.endDate,
-  startedAt: tours.startedAt,
-  durationS: tours.durationS,
-  type: tours.type,
-  distanceM: tours.distanceM,
-  ascentM: tours.ascentM,
-  notes: tours.notes,
-  startPoint: tours.startPoint,
-  ownerName: sql<string>`coalesce(${users.displayName}, ${users.name}, split_part(${users.email}, '@', 1))`,
-};
-
-async function attachIcsPeaks(rows: (Omit<PlannedTourForIcs, "date" | "start" | "peaks"> & { date: string | null; startPoint: LngLat | null })[]) {
-  const dated = rows.filter((r): r is typeof r & { date: string } => r.date != null);
-  if (!dated.length) return [];
-  const peakRows = await db
-    .select({ tourId: tourPeaks.tourId, name: tourPeaks.name, sortOrder: tourPeaks.sortOrder })
-    .from(tourPeaks)
-    .where(inArray(tourPeaks.tourId, dated.map((r) => r.id)))
-    .orderBy(asc(tourPeaks.sortOrder));
-  return dated.map(({ startPoint, ...r }): PlannedTourForIcs => ({
-    ...r,
-    start: startPoint,
-    peaks: [...new Set(peakRows.filter((p) => p.tourId === r.id).map((p) => p.name))],
-  }));
-}
-
-/** Eine sichtbare geplante Tour mit Datum fuer den .ics-Export; sonst null. */
-export async function getPlannedTourForIcs(userId: string, tourId: string): Promise<PlannedTourForIcs | null> {
-  if (!isUuid(tourId)) return null;
-  const rows = await db
-    .select(icsColumns)
-    .from(tours)
-    .innerJoin(users, eq(users.id, tours.ownerId))
-    .where(and(eq(tours.id, tourId), eq(tours.status, "planned"), tourReadableBy(userId)))
-    .limit(1);
-  return (await attachIcsPeaks(rows))[0] ?? null;
-}
-
-/** Alle fuer `userId` sichtbaren geplanten Touren mit Datum (Gesamtfeed). */
-export async function listPlannedToursForIcs(userId: string): Promise<PlannedTourForIcs[]> {
-  const rows = await db
-    .select(icsColumns)
-    .from(tours)
-    .innerJoin(users, eq(users.id, tours.ownerId))
-    .where(and(eq(tours.status, "planned"), sql`${tours.date} is not null`, tourReadableBy(userId)))
-    .orderBy(asc(tours.date))
-    .limit(1000);
-  return attachIcsPeaks(rows);
 }
 
 // ---------------------------------------------------------------------------
@@ -616,8 +573,8 @@ export interface TourExportRow {
   peaks: TourPeakRow[];
   difficulties: { scale: DifficultyScale; grade: string }[];
   weather: typeof tourWeather.$inferSelect | null;
-  participants: string[];
-  groups: string[];
+  /** Begleitung (App-Nutzer ohne E-Mail, Freitext-Namen). */
+  companions: string[];
 }
 
 /** Gefilterte, fuer `userId` sichtbare Touren mit allem fuer den CSV-Export (ohne Track/Profil). */
@@ -635,7 +592,7 @@ export async function listToursForExport(userId: string, filters: TourFilters = 
   const cols = Object.fromEntries(
     Object.entries(all).filter(([k]) => k !== "track" && k !== "profile" && k !== "startPoint"),
   ) as Omit<typeof all, "track" | "profile" | "startPoint">;
-  const [tourRows, peakRows, diffRows, weatherRows, partRows, groupRows] = await Promise.all([
+  const [tourRows, peakRows, diffRows, weatherRows, companionsBy] = await Promise.all([
     db
       .select({ ...cols, ownerName: sql<string>`coalesce(${users.displayName}, ${users.name}, ${users.email})` })
       .from(tours)
@@ -648,20 +605,7 @@ export async function listToursForExport(userId: string, filters: TourFilters = 
       .where(inArray(tourDifficulties.tourId, ids))
       .orderBy(asc(tourDifficulties.sortOrder)),
     db.select().from(tourWeather).where(inArray(tourWeather.tourId, ids)),
-    db
-      .select({ tourId: tourParticipants.tourId, name: sql<string>`coalesce(${users.displayName}, ${users.name}, ${users.email})` })
-      .from(tourParticipants)
-      .innerJoin(users, eq(users.id, tourParticipants.userId))
-      .where(inArray(tourParticipants.tourId, ids)),
-    // Gruppennamen wie getTourShareGroups: Besitzer sieht alle, andere nur Gruppen, in denen sie Mitglied sind
-    db
-      .select({ tourId: tourShares.tourId, name: groups.name })
-      .from(tourShares)
-      .innerJoin(groups, eq(groups.id, tourShares.groupId))
-      .innerJoin(tours, eq(tours.id, tourShares.tourId))
-      .leftJoin(groupMembers, and(eq(groupMembers.groupId, groups.id), eq(groupMembers.userId, userId)))
-      .where(and(inArray(tourShares.tourId, ids), sql`(${tours.ownerId} = ${userId} or ${groupMembers.userId} is not null)`))
-      .orderBy(asc(groups.name)),
+    listCompanionsForTours(userId, ids),
   ]);
 
   const group = <T extends { tourId: string }>(rows: T[]) => {
@@ -671,8 +615,6 @@ export async function listToursForExport(userId: string, filters: TourFilters = 
   };
   const peaksBy = group(peakRows);
   const diffBy = group(diffRows);
-  const partBy = group(partRows);
-  const groupBy = group(groupRows);
   const weatherBy = new Map(weatherRows.map((w) => [w.tourId, w]));
   const byId = new Map(tourRows.map((t) => [t.id, t]));
 
@@ -687,8 +629,7 @@ export async function listToursForExport(userId: string, filters: TourFilters = 
         peaks: peaksBy.get(id) ?? [],
         difficulties: (diffBy.get(id) ?? []).map((d) => ({ scale: d.scale, grade: d.grade })),
         weather: weatherBy.get(id) ?? null,
-        participants: (partBy.get(id) ?? []).map((p) => p.name),
-        groups: (groupBy.get(id) ?? []).map((g) => g.name),
+        companions: companionsBy.get(id) ?? [],
       },
     ];
   });

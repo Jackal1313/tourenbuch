@@ -5,7 +5,7 @@ import type { TourExportRow } from "./db/repos/tours";
 import { buildCsv, type CsvCell, type CsvOptions } from "./csv";
 import { formatDateDE, formatDuration } from "./dates";
 import { SCALES } from "./difficulty";
-import { TOUR_SOURCE_LABELS, TOUR_STATUS_LABELS, TOUR_TYPE_LABELS, WEATHER_SYMBOL_LABELS } from "./labels";
+import { TOUR_ABORTED_LABEL, TOUR_SOURCE_LABELS, TOUR_STATUS_LABELS, TOUR_TYPE_LABELS, WEATHER_SYMBOL_LABELS } from "./labels";
 import { symbolForWeatherCode } from "./weather";
 
 export const TOUR_CSV_HEADER = [
@@ -28,8 +28,7 @@ export const TOUR_CSV_HEADER = [
   "Temp. max (°C)",
   "Niederschlag (mm)",
   "Wind (km/h)",
-  "Teilnehmer",
-  "Gruppe",
+  "Begleitung",
   "Besitzer",
   "Quelle",
   "Quell-URL",
@@ -48,7 +47,7 @@ export function tourCsvRow(r: TourExportRow): CsvCell[] {
   return [
     formatDateDE(tour.date),
     formatDateDE(tour.endDate),
-    TOUR_STATUS_LABELS[tour.status],
+    tour.status === "done" && tour.aborted ? TOUR_ABORTED_LABEL : TOUR_STATUS_LABELS[tour.status],
     tour.title,
     TOUR_TYPE_LABELS[tour.type] ?? tour.type,
     peakNames.join("; "),
@@ -65,8 +64,7 @@ export function tourCsvRow(r: TourExportRow): CsvCell[] {
     weather?.tempMax,
     weather?.precipitationMm,
     weather?.windMaxKmh,
-    r.participants.join("; "),
-    r.groups.join("; "),
+    r.companions.join("; "),
     r.ownerName,
     TOUR_SOURCE_LABELS[tour.source],
     tour.sourceUrl,

@@ -13,7 +13,7 @@ import { estimateSummitTime, fetchWeather, pickWeatherLocation, selectWeatherEnd
 
 export type WeatherRefreshResult =
   | { status: "written" }
-  | { status: "skipped"; reason: "not-found" | "planned" | "no-date" | "no-location" | "manual" | "no-data" };
+  | { status: "skipped"; reason: "not-found" | "idea" | "no-date" | "no-location" | "manual" | "no-data" };
 
 export async function refreshTourWeather(
   tourId: string,
@@ -34,7 +34,7 @@ export async function refreshTourWeather(
     .where(eq(tours.id, tourId))
     .limit(1);
   if (!tour) return { status: "skipped", reason: "not-found" };
-  if (tour.status === "planned") return { status: "skipped", reason: "planned" };
+  if (tour.status === "idea") return { status: "skipped", reason: "idea" };
   if (!tour.date) return { status: "skipped", reason: "no-date" };
 
   const existing = await getWeather(tourId);
@@ -74,6 +74,6 @@ export async function refreshTourWeather(
 
 /** Plant das automatische Wetter (dedupliziert). Fuer gemachte/abgebrochene Touren mit Datum. */
 export async function enqueueWeatherFetch(tour: { id: string; status: string; date: string | null }): Promise<void> {
-  if (tour.status === "planned" || !tour.date) return;
+  if (tour.status === "idea" || !tour.date) return;
   await enqueueJob("weather.fetch", { tourId: tour.id }, { dedupeKey: `weather.fetch:${tour.id}` });
 }

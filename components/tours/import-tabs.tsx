@@ -4,7 +4,7 @@ import { UrlImport } from "./url-import";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /** Einstieg fuer Importe: Datei (Tourformular mit Upload) und URL . */
-export function ImportTabs({ fileForm, groups = [] }: { fileForm: React.ReactNode; groups?: { id: string; name: string }[] }) {
+export function ImportTabs({ fileForm }: { fileForm: React.ReactNode }) {
   return (
     <Tabs defaultValue="file">
       <TabsList>
@@ -18,7 +18,7 @@ export function ImportTabs({ fileForm, groups = [] }: { fileForm: React.ReactNod
         {fileForm}
       </TabsContent>
       <TabsContent value="url">
-        <UrlImport groups={groups} />
+        <UrlImport />
       </TabsContent>
     </Tabs>
   );

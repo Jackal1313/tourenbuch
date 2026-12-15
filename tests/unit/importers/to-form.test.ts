@@ -3,9 +3,9 @@ import { importedToFormInitial, importStatus } from "@/lib/importers/to-form";
 
 describe("importedToFormInitial", () => {
   it("Status: Vergangenheit = gemacht, sonst geplant", () => {
-    expect(importStatus(undefined, "2026-05-01")).toBe("planned");
-    expect(importStatus("2026-05-01", "2026-05-01")).toBe("planned");
-    expect(importStatus("2026-06-01", "2026-05-01")).toBe("planned");
+    expect(importStatus(undefined, "2026-05-01")).toBe("idea");
+    expect(importStatus("2026-05-01", "2026-05-01")).toBe("idea");
+    expect(importStatus("2026-06-01", "2026-05-01")).toBe("idea");
     expect(importStatus("2025-06-01", "2026-05-01")).toBe("done");
   });
 
@@ -26,7 +26,7 @@ describe("importedToFormInitial", () => {
       [{ name: "Hocheck", osmId: 5, ele: 2651, route: "Normalweg" }],
       "2026-05-01",
     );
-    expect(f).toMatchObject({ status: "planned", distanceKm: "12,34", ascentM: "2100", duration: "5:30", maxAltM: "2713", type: "alpine", source: "url", date: "" });
+    expect(f).toMatchObject({ status: "idea", distanceKm: "12,34", ascentM: "2100", duration: "5:30", maxAltM: "2713", type: "alpine", source: "url", date: "" });
     expect(f.notes).toContain("Schöne Tour");
     expect(f.notes).toContain("Watzmannhaus");
     expect(f.peaks[0]).toMatchObject({ osmId: 5, name: "Hocheck", up: { name: "Normalweg", routeId: null } });
