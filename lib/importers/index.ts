@@ -17,7 +17,7 @@ import { isIsoDate } from "../dates";
 //
 // import { hoehenrausch } from "./hoehenrausch";
 //
-// import { komoot } from "./komoot";
+import { komoot } from "./komoot";
 //
 // import { outdooractive } from "./outdooractive";
 //
@@ -30,7 +30,7 @@ export const IMPORTERS: readonly Importer[] = [
   //
   // hoehenrausch,
   //
-  // komoot,
+  komoot,
   //
   // outdooractive,
   //
