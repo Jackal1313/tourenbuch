@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInputDE } from "@/components/ui/de-date-time-input";
 import { useState } from "react";
 import { CheckCircle2Icon } from "lucide-react";
 import { markDoneAction } from "@/app/(app)/tours/planning-actions";
@@ -44,7 +45,7 @@ export function MarkDoneDialog({ tourId, defaults }: { tourId: string; defaults:
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2 space-y-1.5">
                   <Label htmlFor="md-date">Datum</Label>
-                  <Input id="md-date" name="date" type="date" defaultValue={defaults.date} max={defaults.today} />
+                  <DateInputDE id="md-date" name="date" defaultValue={defaults.date} />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="md-km">Strecke (km)</Label>

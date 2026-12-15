@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInputDE, TimeInputDE } from "@/components/ui/de-date-time-input";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { FileUpIcon, LoaderCircleIcon, StarIcon } from "lucide-react";
@@ -275,13 +276,13 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
             </NativeSelect>
           </Field>
           <Field label="Datum" htmlFor="date" error={errors.date}>
-            <Input id="date" name="date" type="date" value={v.date} onChange={(e) => set("date", e.target.value)} aria-invalid={Boolean(errors.date) || undefined} />
+            <DateInputDE id="date" name="date" value={v.date} onChange={(iso) => set("date", iso)} aria-invalid={Boolean(errors.date) || undefined} />
           </Field>
           <Field label="Enddatum (Mehrtagestour)" htmlFor="endDate" error={errors.endDate}>
-            <Input id="endDate" name="endDate" type="date" value={v.endDate} min={v.date || undefined} onChange={(e) => set("endDate", e.target.value)} aria-invalid={Boolean(errors.endDate) || undefined} />
+            <DateInputDE id="endDate" name="endDate" value={v.endDate} onChange={(iso) => set("endDate", iso)} aria-invalid={Boolean(errors.endDate) || undefined} />
           </Field>
           <Field label="Startzeit" htmlFor="startTime" error={errors.startTime} hint="Für das Wetter zur Gipfelzeit.">
-            <Input id="startTime" name="startTime" type="time" value={v.startTime} onChange={(e) => set("startTime", e.target.value)} />
+            <TimeInputDE id="startTime" name="startTime" value={v.startTime} onChange={(iso) => set("startTime", iso)} />
           </Field>
           <Field label="Sichtbarkeit" htmlFor="visibility">
             <NativeSelect id="visibility" name="visibility" value={v.visibility} onChange={(e) => set("visibility", e.target.value as typeof v.visibility)}>
