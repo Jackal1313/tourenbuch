@@ -1,6 +1,12 @@
 # Ruft alle 15 Minuten den Job-Runner der App auf (ersetzt pg_cron/Edge Functions)
 # und haelt dabei die Supabase-Datenbank wach.
-# Benoetigte Repository-Secrets: APP_URL (z. B. https://tourenbuch.example.com), JOBS_SECRET.
+#
+# Laeuft auf dem Self-hosted-Runner `homeserver-tourenbuch` (CT 103 auf dem Homeserver,
+# Label `tourenbuch`), damit keine GitHub-Actions-Minuten verbraucht werden.
+# Faellt der Runner aus, uebernimmt `jobs-fallback.yml` (GitHub-hosted, alle 2 h) und
+# meldet den Ausfall per fehlgeschlagenem Lauf (GitHub-Benachrichtigung per Mail).
+#
+# Benoetigte Repository-Secrets: APP_URL (https://tourenbuch.tmodenbach.de), JOBS_SECRET.
 name: Jobs
 
 on:
@@ -8,13 +14,18 @@ on:
     - cron: "*/15 * * * *"
   workflow_dispatch:
 
+# Faellt der Runner aus, staut sich hoechstens ein wartender Lauf (neuere ersetzen aeltere).
 concurrency:
   group: jobs-runner
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   run:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tourenbuch]
     timeout-minutes: 5
     steps:
       - name: POST /api/jobs/run
