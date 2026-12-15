@@ -10,7 +10,7 @@ import { and, eq } from "drizzle-orm";
 import { berlinDate } from "../dates";
 import { db } from "../db";
 import { getInboxItem, markInboxImported, type StravaInboxRow } from "../db/repos/strava";
-import { getUserGroupIds, saveTourWithRelations, type TourWrite } from "../db/repos/tours";
+import { saveTourWithRelations, type TourWrite } from "../db/repos/tours";
 import { tours } from "../db/schema";
 import { decodePolyline, toGpx, type ParsedTrack, type TrackPoint } from "../gpx";
 import { blobKey, getBlobStore } from "../storage";
@@ -160,11 +160,10 @@ export async function importAcceptedActivity(
     blobWritten = true;
   }
   const peaks = (processed?.suggestedPeaks ?? []).map((p) => ({ osmId: p.id, name: p.nameDe ?? p.name, ele: p.ele }));
-  const shareGroupIds = fields.visibility === "groups" ? await getUserGroupIds(userId) : [];
 
   let saved;
   try {
-    saved = await saveTourWithRelations(userId, null, { fields, difficulties: [], peaks, shareGroupIds }, id);
+    saved = await saveTourWithRelations(userId, null, { fields, difficulties: [], peaks }, id);
   } catch (e) {
     if (blobWritten) await store.delete(blobKey.gpx(id)).catch(() => {});
     if (isUniqueViolation(e)) {

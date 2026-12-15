@@ -26,7 +26,7 @@ export function TourFiltersBar({ filters, years, people, currentUserId }: Props)
   const status = [filters.status ?? []].flat();
   const type = [filters.type ?? []].flat()[0] ?? "";
   const active = Boolean(
-    status.length || type || filters.year || filters.search || filters.person || filters.difficultyScale || filters.scope,
+    status.length || type || filters.year || filters.search || filters.person || filters.difficultyScale || filters.tab || filters.aborted !== undefined,
   );
 
   return (
@@ -88,10 +88,16 @@ export function TourFiltersBar({ filters, years, people, currentUserId }: Props)
             </option>
           ))}
         </NativeSelect>
-        <NativeSelect name="scope" defaultValue={filters.scope ?? ""} onChange={submit} aria-label="Herkunft">
-          <option value="">Eigene und geteilte</option>
-          <option value="own">Nur eigene</option>
-          <option value="shared">Nur von anderen</option>
+        <NativeSelect name="tab" defaultValue={filters.tab ?? ""} onChange={submit} aria-label="Bereich">
+          <option value="">Alle Touren</option>
+          <option value="ideas">Meine Ideen</option>
+          <option value="done">Meine gemachten</option>
+          <option value="shared">Geteilt mit mir</option>
+        </NativeSelect>
+        <NativeSelect name="aborted" defaultValue={filters.aborted === undefined ? "" : filters.aborted ? "1" : "0"} onChange={submit} aria-label="Abgebrochene">
+          <option value="">Auch abgebrochene</option>
+          <option value="1">Nur abgebrochene</option>
+          <option value="0">Ohne abgebrochene</option>
         </NativeSelect>
         <NativeSelect name="person" defaultValue={filters.person ?? ""} onChange={submit} aria-label="Person">
           <option value="">Alle Personen</option>

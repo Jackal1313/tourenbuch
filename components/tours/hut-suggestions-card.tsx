@@ -18,7 +18,7 @@ import type { HutSuggestionData } from "@/lib/db/repos/tour-huts";
  */
 export function HutSuggestionsCard({ tourId, data }: { tourId: string; data: HutSuggestionData }) {
   const track = data.mode === "track";
-  const planned = data.status === "planned";
+  const isIdea = data.status === "idea";
   return (
     <Card>
       <CardHeader>
@@ -28,7 +28,7 @@ export function HutSuggestionsCard({ tourId, data }: { tourId: string; data: Hut
         </CardTitle>
         <CardDescription>
           {track
-            ? planned
+            ? isIdea
               ? "Hütten höchstens 100 m neben dem Track. Wähle aus, was zur Tour gehört. Besuche entstehen erst, wenn die Tour gemacht ist."
               : "Hütten höchstens 100 m neben dem Track. Wähle aus, wo du eingekehrt bist oder übernachtet hast. Nur Ausgewähltes wird übernommen, mit Besuch im Hüttenbuch."
             : "Diese Hütten gehören zur Tour, haben aber noch keinen Besuch im Hüttenbuch. Bestätige, was du tatsächlich besucht hast."}
@@ -62,7 +62,7 @@ export function HutSuggestionsCard({ tourId, data }: { tourId: string; data: Hut
                       ) : (
                         <p className="self-end text-sm text-muted-foreground">{h.kind ? HUT_STAY_KIND_LABELS[h.kind] : ""}</p>
                       )}
-                      {(!track || !planned) && (
+                      {(!track || !isIdea) && (
                         <label className="space-y-1 text-xs text-muted-foreground">
                           Datum
                           <DateInputDE name={`date:${h.ref}`} defaultValue={data.tourDate} aria-label={`Datum für ${h.name}`} />

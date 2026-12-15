@@ -31,7 +31,7 @@ export function TourCard({ tour }: { tour: TourListItem }) {
       href={`/tours/${tour.id}`}
       className={cn(
         "block rounded-xl border bg-card p-4 text-card-foreground transition-colors hover:border-primary/50 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-        tour.status === "planned" && "border-status-planned/40",
+        tour.status === "idea" && "border-status-idea/40",
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -49,7 +49,7 @@ export function TourCard({ tour }: { tour: TourListItem }) {
           </div>
           <h2 className="mt-1 truncate font-heading text-lg font-semibold">{tour.title}</h2>
         </div>
-        <StatusBadge status={tour.status} className="shrink-0" />
+        <StatusBadge status={tour.status} aborted={tour.aborted} className="shrink-0" />
       </div>
 
       {peaks.length > 0 && (

@@ -92,8 +92,8 @@ export const tourFormSchema = z
     notes: optText(20000),
     rating: optNumber(1, 5),
     visibility: z.enum(TOUR_VISIBILITIES),
-    /** Gruppen fuer die Freigabe (wirksam bei visibility = groups). */
-    shareGroupIds: z.array(z.uuid()).max(50).default([]),
+    /** Gemachte Tour abgebrochen (nur bei status = done wirksam). */
+    aborted: z.boolean().default(false),
     difficulties: z.array(difficultySchema).max(10).default([]),
     peaks: z.array(peakInputSchema).max(30).default([]),
     huts: z.array(hutInputSchema).max(40).default([]),
@@ -124,7 +124,7 @@ export interface TourInput {
   notes: string | null;
   rating: number | null;
   visibility: TourFormValues["visibility"];
-  shareGroupIds: string[];
+  aborted: boolean;
   difficulties: z.infer<typeof difficultySchema>[];
   peaks: z.infer<typeof peakInputSchema>[];
   huts: z.infer<typeof hutInputSchema>[];
@@ -146,7 +146,7 @@ export function toTourInput(v: TourFormValues): TourInput {
     notes: v.notes ?? null,
     rating: v.rating ?? null,
     visibility: v.visibility,
-    shareGroupIds: [...new Set(v.shareGroupIds)],
+    aborted: v.status === "done" && v.aborted,
     difficulties: v.difficulties,
     peaks: v.peaks,
     huts: v.huts,
@@ -198,7 +198,7 @@ export function parseTourFormData(formData: FormData): ParseResult {
     const v = formData.get(key);
     if (typeof v === "string") raw[key] = v;
   }
-  raw.shareGroupIds = formData.getAll("shareGroupIds").filter((v): v is string => typeof v === "string" && v !== "");
+  raw.aborted = formData.get("aborted") === "on" || formData.get("aborted") === "1";
   raw.difficulties = jsonField(formData, "difficulties");
   raw.peaks = jsonField(formData, "peaks");
   raw.huts = jsonField(formData, "huts");

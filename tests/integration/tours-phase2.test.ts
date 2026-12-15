@@ -26,7 +26,7 @@ describe.skipIf(!TEST_DB)("Touren (Integration)", () => {
     const postgres = (await import("postgres")).default;
     const client = postgres(TEST_DB!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(client), { migrationsFolder: "drizzle" });
-    await client.unsafe("truncate users, invites, groups, tours, routes, jobs restart identity cascade");
+    await client.unsafe("truncate users, invites, tours, routes, jobs restart identity cascade");
     await client.end();
 
     m = {
@@ -79,7 +79,7 @@ describe.skipIf(!TEST_DB)("Touren (Integration)", () => {
 
     // zweite Tour mit gleichem Routennamen (andere Schreibweise) -> keine Dublette
     const second = await m.tours.saveTourWithRelations(ids.b, null, {
-      fields: { title: "Nochmal Glockner", status: "planned", date: "2026-08-01", visibility: "all_users" },
+      fields: { title: "Nochmal Glockner", status: "idea", date: "2026-08-01", visibility: "all_users" },
       difficulties: [{ scale: "sac_hiking", grade: "T2" }],
       peaks: [{ osmId: 111, name: "Großglockner", up: { name: "stüdlgrat" } }],
     });
@@ -118,9 +118,12 @@ describe.skipIf(!TEST_DB)("Touren (Integration)", () => {
     expect(await titles(ids.a, { difficultyScale: "sac_hiking", gradeFrom: "T2" })).toEqual(["Nochmal Glockner"]);
     expect(await titles(ids.a, { search: "stüdl" })).toEqual(["Glockner neu", "Nochmal Glockner"]);
     expect(await titles(ids.a, { search: "kleinglockner" })).toEqual([]);
-    expect(await titles(ids.a, { status: "planned" })).toEqual(["Nochmal Glockner"]);
+    expect(await titles(ids.a, { status: "idea" })).toEqual(["Nochmal Glockner"]);
     expect(await titles(ids.a, { year: 2025 })).toEqual([]);
-    expect(await titles(ids.a, { scope: "own" })).toEqual(["Glockner neu"]);
+    expect(await titles(ids.a, { tab: "done" })).toEqual(["Glockner neu"]);
+    expect(await titles(ids.a, { tab: "ideas" })).toEqual([]);
+    expect(await titles(ids.a, { tab: "shared" })).toEqual(["Nochmal Glockner"]);
+    expect(await titles(ids.b, { tab: "ideas" })).toEqual(["Nochmal Glockner"]);
     const list = await m.tours.listVisibleTours(ids.a, { sort: "date_asc" });
     expect(list.map((t) => t.date)).toEqual(["2026-07-01", "2026-08-01"]);
     expect(list[0]!.peaks[0]!.name).toBe("Großglockner");
@@ -184,9 +187,9 @@ describe.skipIf(!TEST_DB)("Touren (Integration)", () => {
     expect(await m.weather.getWeather(tourA)).toMatchObject({ source: "auto", tempMax: 8, symbol: "partly_cloudy" });
   });
 
-  it("geplante Touren und Touren ohne Ort/Datum werden uebersprungen", async () => {
+  it("Ideen und Touren ohne Ort/Datum werden uebersprungen", async () => {
     const f = vi.fn();
-    expect(await m.service.refreshTourWeather(tourB, { fetchFn: f as unknown as typeof fetch, today: "2026-12-15" })).toEqual({ status: "skipped", reason: "planned" });
+    expect(await m.service.refreshTourWeather(tourB, { fetchFn: f as unknown as typeof fetch, today: "2026-12-15" })).toEqual({ status: "skipped", reason: "idea" });
     const nolocation = await m.tours.saveTourWithRelations(ids.a, null, { fields: { title: "Ohne Ort", status: "done", date: "2026-07-02" }, difficulties: [], peaks: [] });
     expect(await m.service.refreshTourWeather(nolocation!.id, { fetchFn: f as unknown as typeof fetch, today: "2026-12-15" })).toEqual({ status: "skipped", reason: "no-location" });
     const nodate = await m.tours.saveTourWithRelations(ids.a, null, { fields: { title: "Ohne Datum", status: "done" }, difficulties: [], peaks: [] });

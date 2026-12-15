@@ -14,9 +14,9 @@ export interface PeakMatch {
 
 const km = (m: number) => String(Math.round(m / 10) / 100).replace(".", ",");
 
-/** Status: Tag in der Vergangenheit -> gemacht, sonst (kein Datum, heute, Zukunft) -> geplant. */
+/** Status: Tag in der Vergangenheit -> gemacht, sonst (kein Datum, heute, Zukunft) -> Idee. */
 export function importStatus(date: string | undefined, today: string = todayBerlin()): TourFormInitial["status"] {
-  return date && date < today ? "done" : "planned";
+  return date && date < today ? "done" : "idea";
 }
 
 export function importedToFormInitial(t: ImportedTour, peaks: PeakMatch[] = [], today: string = todayBerlin()): TourFormInitial {
@@ -30,6 +30,7 @@ export function importedToFormInitial(t: ImportedTour, peaks: PeakMatch[] = [], 
     id: null,
     title: t.title,
     status: importStatus(t.date, today),
+    aborted: false,
     date: t.date ?? "",
     endDate: t.endDate ?? "",
     startTime: "",
@@ -42,7 +43,6 @@ export function importedToFormInitial(t: ImportedTour, peaks: PeakMatch[] = [], 
     notes,
     rating: null,
     visibility: "private",
-    shareGroupIds: [],
     difficulties: t.difficulty ?? [],
     peaks: peaks.map((p) => ({
       osmId: p.osmId,

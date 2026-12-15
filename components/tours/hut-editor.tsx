@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { HUT_STAY_KIND_LABELS } from "@/lib/labels";
-import { HUT_STAY_KINDS, type HutStayKind } from "@/lib/types";
+import { HUT_STAY_KINDS, type HutStayKind, type TourStatus } from "@/lib/types";
 import { Autocomplete } from "./autocomplete";
 import { newKey, type HutDraft, type HutSuggestion } from "./form-types";
 
@@ -25,7 +25,7 @@ interface Props {
   suggestions: HutSuggestion[];
   /** Namen aus einem Import ohne eindeutigen Treffer im Katalog. */
   unmatched?: string[];
-  status: "planned" | "done" | "aborted";
+  status: TourStatus;
   tourDate: string;
   error?: string;
 }
@@ -37,11 +37,11 @@ async function searchHuts(q: string, signal: AbortSignal): Promise<HutHit[]> {
 
 export function HutEditor({ value, onChange, suggestions, unmatched = [], status, tourDate, error }: Props) {
   const [query, setQuery] = useState("");
-  const planned = status === "planned";
+  const isIdea = status === "idea";
   const has = (ref: string) => value.some((v) => v.ref === ref);
   const add = (h: { ref: string; name: string; ele: number | null }, kind: HutStayKind = "stop") => {
     if (has(h.ref)) return;
-    onChange([...value, { key: newKey(), ref: h.ref, name: h.name, ele: h.ele, kind, date: "", nights: kind === "overnight" ? 1 : 0, createVisit: !planned }]);
+    onChange([...value, { key: newKey(), ref: h.ref, name: h.name, ele: h.ele, kind, date: "", nights: kind === "overnight" ? 1 : 0, createVisit: !isIdea }]);
   };
   const patch = (key: string, p: Partial<HutDraft>) => onChange(value.map((v) => (v.key === key ? { ...v, ...p } : v)));
   const open = suggestions.filter((s) => !has(s.ref));
@@ -119,14 +119,14 @@ export function HutEditor({ value, onChange, suggestions, unmatched = [], status
           <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
             <input
               type="checkbox"
-              checked={h.createVisit && !planned}
-              disabled={planned}
+              checked={h.createVisit && !isIdea}
+              disabled={isIdea}
               onChange={(e) => patch(h.key, { createVisit: e.target.checked })}
               className="size-4 accent-[var(--primary)]"
             />
             <span>
               Besuch im Hüttenbuch eintragen
-              {planned && <span className="block text-xs text-muted-foreground">Erst bei einer gemachten Tour möglich.</span>}
+              {isIdea && <span className="block text-xs text-muted-foreground">Erst bei einer gemachten Tour möglich.</span>}
             </span>
           </label>
         </div>

@@ -4,7 +4,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { addChecklistItemAction, applyChecklistTemplateAction, deleteChecklistItemAction, toggleChecklistItemAction } from "@/app/(app)/tours/planning-actions";
+import { addChecklistItemAction, applyChecklistTemplateAction, deleteChecklistItemAction, toggleChecklistItemAction } from "@/app/(app)/tours/checklist-actions";
 import type { ChecklistItem } from "@/lib/db/repos/checklist";
 import { TOUR_TYPE_LABELS } from "@/lib/labels";
 import type { TourType } from "@/lib/types";

@@ -6,11 +6,10 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 import {
   CUSTOM_HUT_TYPES,
-  GROUP_ROLES,
   HUT_STAY_KINDS,
   JOB_STATES,
-  PARTICIPANT_STATUSES,
   SEASONS,
+  SHARE_LINK_KINDS,
   STRAVA_INBOX_STATES,
   TOUR_SOURCES,
   TOUR_STATUSES,
@@ -21,8 +20,7 @@ import {
 export const tourStatusEnum = pgEnum("tour_status", TOUR_STATUSES);
 export const tourSourceEnum = pgEnum("tour_source", TOUR_SOURCES);
 export const tourVisibilityEnum = pgEnum("tour_visibility", TOUR_VISIBILITIES);
-export const participantStatusEnum = pgEnum("participant_status", PARTICIPANT_STATUSES);
-export const groupRoleEnum = pgEnum("group_role", GROUP_ROLES);
+export const shareLinkKindEnum = pgEnum("share_link_kind", SHARE_LINK_KINDS);
 export const weatherSourceEnum = pgEnum("weather_source", WEATHER_SOURCES);
 export const hutStayKindEnum = pgEnum("hut_stay_kind", HUT_STAY_KINDS);
 export const seasonEnum = pgEnum("season", SEASONS);
