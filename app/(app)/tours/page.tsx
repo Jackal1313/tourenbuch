@@ -45,7 +45,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
           {tours.length} {tours.length === 1 ? "Tour" : "Touren"}
           {filtered ? " (gefiltert)" : ""}
         </span>
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex flex-wrap items-center gap-1">
           <Button asChild variant="ghost" size="sm">
             <a href={csvHref} download>
               <DownloadIcon aria-hidden /> CSV exportieren
