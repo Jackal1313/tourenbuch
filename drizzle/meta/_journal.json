@@ -15,6 +15,13 @@
       "when": 1797326536182,
       "tag": "0001_initial_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797327401768,
+      "tag": "0002_moaning_zodiak",
+      "breakpoints": true
     }
   ]
 }

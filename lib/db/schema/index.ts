@@ -10,4 +10,5 @@ export * from "./tours";
 export * from "./huts";
 export * from "./strava";
 export * from "./jobs";
+export * from "./rate-limits";
 export * from "./relations";

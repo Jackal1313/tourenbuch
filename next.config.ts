@@ -7,6 +7,23 @@ const nextConfig: NextConfig = {
   // (Session-Cookie), das haelt das Datenzugriffsmodell fuer Feature-Agents einfach.
   cacheComponents: false,
   poweredByHeader: false,
+  // Gipfel-/Huettendaten werden zur Laufzeit per fs gelesen (lib/peaks.ts, lib/huts-osm.ts):
+  // explizit in die Serverless-Bundles / den Standalone-Build aufnehmen.
+  outputFileTracingIncludes: { "/**": ["./data/**/*.json.gz"] },
+  // Private App: nirgends indexieren (zusaetzlich zu robots.txt), keine Einbettung in fremde Seiten.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {
