@@ -81,7 +81,7 @@ export async function POST(req: Request) {
       importerLabel: result.importerLabel,
       tour: result.tour,
       peaks: matchPeaks(result.tour.peaks),
-      huts: (await matchImportedHutNames((result.tour.huts ?? []).map((h) => h.name))).map((m) => ({
+      huts: (await matchImportedHutNames(user.id, (result.tour.huts ?? []).map((h) => h.name))).map((m) => ({
         name: m.name,
         ref: m.hut?.ref ?? null,
         hutName: m.hut?.name ?? null,

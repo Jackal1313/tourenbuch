@@ -50,6 +50,13 @@
       "when": 1797344226149,
       "tag": "0006_hut_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797344939005,
+      "tag": "0007_hut_overrides_per_user",
+      "breakpoints": true
     }
   ]
 }

@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   if (file.size > MAX_TRACK_BYTES) return NextResponse.json({ error: "Die Datei ist größer als 15 MB." }, { status: 413 });
   try {
     const t = await processTrackFile(file.name, await file.arrayBuffer());
-    const customHuts = await customHutViewsNearTrack(t.track.map(([lon, lat]) => ({ lat, lon })));
+    const customHuts = await customHutViewsNearTrack(user.id, t.track.map(([lon, lat]) => ({ lat, lon })));
     const started = t.startedAtMs ? new Date(t.startedAtMs) : null;
     return NextResponse.json({
       title: t.title,

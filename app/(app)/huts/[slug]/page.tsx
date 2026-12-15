@@ -19,16 +19,16 @@ import { requireUser } from "@/lib/session";
 import { getCustomHut } from "@/lib/db/repos/huts";
 import { deleteCustomHutAction, deleteVisitAction, clearOverrideAction } from "../actions";
 
-async function load(slug: string) {
+async function load(userId: string, slug: string) {
   const ref = slugToRef(slug);
   if (!ref) return null;
-  const hut = await getHutView(ref);
+  const hut = await getHutView(userId, ref);
   return hut ? { ref, hut } : null;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  await requireUser();
-  const found = await load((await params).slug);
+  const user = await requireUser();
+  const found = await load(user.id, (await params).slug);
   return { title: found?.hut.name ?? "Hütte" };
 }
 
@@ -53,17 +53,15 @@ export default async function HutDetailPage({
 }) {
   const user = await requireUser();
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
-  const found = await load(slug);
+  const found = await load(user.id, slug);
   if (!found) notFound();
   const { ref, hut } = found;
 
   const [visits, overrides, customRow] = await Promise.all([
     listVisitsForHut(user.id, ref),
-    listOverridesForHut(ref),
+    listOverridesForHut(user.id, ref),
     ref.startsWith("custom:") ? getCustomHut(ref.slice(7)) : Promise.resolve(null),
   ]);
-  const own = visits.filter((v) => v.isOwn);
-  const others = visits.filter((v) => !v.isOwn);
   const catalog = ref.startsWith("custom:") ? undefined : getCatalogHut(ref);
   const hutresBase = process.env.HUTRES_BASE_URL;
   const links = bookingLinks(hut, hutresBase);
@@ -72,7 +70,7 @@ export default async function HutDetailPage({
   const web = safeWebsite(hut.website);
   const canEdit = customRow ? canEditCustomHut(user, { createdBy: customRow.createdBy }) : false;
   const today = todayBerlin();
-  const nightsTotal = own.reduce((n, v) => n + v.nights, 0);
+  const nightsTotal = visits.reduce((n, v) => n + v.nights, 0);
 
   return (
     <div className="space-y-5">
@@ -179,7 +177,7 @@ export default async function HutDetailPage({
           </CardContent>
         </Card>
         <div className="space-y-2">
-          <HutMapLoader huts={[{ ref, name: hut.name, lat: hut.lat, lon: hut.lon, ele: hut.ele, visited: own.length > 0 }]} single />
+          <HutMapLoader huts={[{ ref, name: hut.name, lat: hut.lat, lon: hut.lon, ele: hut.ele, visited: visits.length > 0 }]} single />
           <p className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
             <MapPinIcon className="size-3.5" aria-hidden /> {hut.lat.toFixed(5)}, {hut.lon.toFixed(5)}
           </p>
@@ -189,16 +187,16 @@ export default async function HutDetailPage({
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>
-            Meine Besuche{own.length > 0 ? ` (${own.length}${nightsTotal > 0 ? `, ${nightsTotal} ${nightsTotal === 1 ? "Nacht" : "Nächte"}` : ""})` : ""}
+            Meine Besuche{visits.length > 0 ? ` (${visits.length}${nightsTotal > 0 ? `, ${nightsTotal} ${nightsTotal === 1 ? "Nacht" : "Nächte"}` : ""})` : ""}
           </CardTitle>
           <VisitDialog hutRef={ref} hutName={hut.name} today={today} />
         </CardHeader>
         <CardContent>
-          {own.length === 0 ? (
+          {visits.length === 0 ? (
             <p className="text-sm text-muted-foreground">Noch kein Besuch eingetragen.</p>
           ) : (
             <ul className="space-y-3">
-              {own.map((v) => (
+              {visits.map((v) => (
                 <li key={v.id} className="rounded-lg border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="flex flex-wrap items-center gap-2 text-sm">
@@ -249,45 +247,13 @@ export default async function HutDetailPage({
         </CardContent>
       </Card>
 
-      {others.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Besuche anderer (über geteilte Touren)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-3">
-              {others.map((v) => (
-                <li key={v.id} className="rounded-lg border p-3 text-sm">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{v.ownerName}</span>
-                    <span className="tabular-nums text-muted-foreground">{v.date ? formatDateDE(v.date) : "ohne Datum"}</span>
-                    <span className="rounded-full border px-2 text-xs">{HUT_STAY_KIND_LABELS[v.kind]}</span>
-                    {v.nights > 0 && <span className="text-muted-foreground">{v.nights} {v.nights === 1 ? "Nacht" : "Nächte"}</span>}
-                    {v.rating != null && <span className="text-alpenglow">{stars(v.rating)}</span>}
-                  </p>
-                  {v.tourId && v.tourTitle && (
-                    <p className="mt-1 text-muted-foreground">
-                      Tour:{" "}
-                      <Link href={`/tours/${v.tourId}`} className="underline underline-offset-2">
-                        {v.tourTitle}
-                      </Link>
-                    </p>
-                  )}
-                  {v.notes && <p className="mt-2 whitespace-pre-line">{v.notes}</p>}
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
-
       <Card>
         <CardHeader>
-          <CardTitle>Notiz und Korrekturen</CardTitle>
+          <CardTitle>Meine Korrektur (nur für dich sichtbar)</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Gilt für alle Nutzer und bleibt auch nach einer Aktualisierung des Katalogs erhalten. Persönliche Notizen gehören zu deinen Besuchen.
+            Gilt nur für dich, niemand sonst sieht sie, und bleibt auch nach einer Aktualisierung des Katalogs erhalten. Notizen zu einem Aufenthalt gehören zu deinen Besuchen.
           </p>
           {overrides.length > 0 && (
             <ul className="space-y-1.5 text-sm">
@@ -297,7 +263,6 @@ export default async function HutDetailPage({
                     <span className="text-muted-foreground">{OVERRIDE_LABELS[o.field]}: </span>
                     <span className="font-medium">{typeof o.value === "boolean" ? (o.value ? "ja" : "nein") : String(o.value)}</span>
                     {catalog && o.field !== "notes" && <span className="ml-2 text-xs text-muted-foreground">Katalog: {formatCatalog(catalog, o.field)}</span>}
-                    {o.updatedByName && <span className="ml-2 text-xs text-muted-foreground">von {o.updatedByName}</span>}
                   </span>
                   <form action={clearOverrideAction}>
                     <input type="hidden" name="hutRef" value={ref} />

@@ -10,6 +10,6 @@ export async function GET(req: Request) {
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, 80);
   if (q.length < 2) return NextResponse.json([]);
-  const huts = await searchHutViews(q, 10);
+  const huts = await searchHutViews(user.id, q, 10);
   return NextResponse.json(huts.map((h) => ({ ref: h.ref, name: h.name, ele: h.ele, range: h.range ?? null, src: h.src })));
 }

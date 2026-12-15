@@ -61,25 +61,27 @@ export const hutVisits = pgTable(
   (t) => [
     index("hut_visits_user_idx").on(t.userId),
     index("hut_visits_hut_idx").on(t.hutRef),
-    // Besuche einer Tour (Abgleich beim Speichern, Sichtbarkeit ueber die Tour)
+    // Besuche einer Tour (Abgleich beim Speichern)
     index("hut_visits_tour_idx").on(t.tourId),
   ],
 );
 
-/** Lokale Korrekturen/Ergaenzungen am Katalog; ueberleben jede Katalog-Aktualisierung. */
+/** Persoenliche Korrekturen/Ergaenzungen am Katalog (nur fuer `user_id` sichtbar); ueberleben jede Katalog-Aktualisierung. */
 export const hutOverrides = pgTable(
   "hut_overrides",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     hutRef: text("hut_ref").$type<HutRef>().notNull(),
     /** Feldname im Katalogeintrag, z. B. `mountainRange`, `phone`, `notes`. */
     field: text("field").notNull(),
     value: jsonb("value"),
-    updatedBy: text("updated_by").references(() => users.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (t) => [uniqueIndex("hut_overrides_ref_field_idx").on(t.hutRef, t.field)],
+  (t) => [uniqueIndex("hut_overrides_user_ref_field_idx").on(t.userId, t.hutRef, t.field)],
 );
