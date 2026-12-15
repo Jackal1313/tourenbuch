@@ -46,7 +46,7 @@ Siehe [`.env.example`](.env.example). Wichtig:
 | `AUTH_SECRET` | Auth.js-Secret (`npx auth secret`) |
 | `AUTH_TRUST_HOST` | `true` hinter Proxy/Tunnel/Vercel |
 | `ADMIN_EMAIL` | erster Admin für `npm run db:seed-admin` (nur in `.env.local` bzw. Hosting-Env) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Mailversand. Lokal Mailpit; Prod z. B. Resend SMTP (`smtp.resend.com`, 465, secure, User `resend`, Passwort = API-Key) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Mailversand. Lokal Mailpit; Prod: Brevo SMTP (`smtp-relay.brevo.com`, 587, User und SMTP-Key aus Brevo) |
 | `JOBS_SECRET` | Bearer-Token für `POST /api/jobs/run` (≥ 16 Zeichen) |
 | `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` | Strava-OAuth-App (siehe [Strava](#strava)) |
 | `STRAVA_WEBHOOK_VERIFY_TOKEN` | frei gewähltes Geheimnis für die Webhook-Subscription; optional `STRAVA_WEBHOOK_SUBSCRIPTION_ID` |

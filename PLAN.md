@@ -22,7 +22,7 @@ Supabase wird **nur als Postgres-Host** genutzt (+ S3-kompatibler Storage). Kein
 | DB | Supabase Postgres + PostGIS (Free) | `postgis/postgis` Container |
 | Dateien | Supabase Storage über **S3-API** | MinIO oder Dateisystem-Adapter |
 | Auth | **Auth.js** (E-Mail Magic Link, Drizzle-Adapter, Tabellen in eigener DB) | unverändert |
-| Mail | Resend Free (3 000/Monat) oder SMTP | unverändert |
+| Mail | Brevo SMTP (Free, 300/Tag) | unverändert |
 | Jobs | **GitHub Actions Schedule** (alle 15 min) ruft `POST /api/jobs/run` mit Secret auf | Cron-Container oder weiter GitHub Actions |
 | Keep-alive | im selben Job (verhindert Pausieren nach 7 Tagen) | entfällt |
 
