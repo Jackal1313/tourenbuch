@@ -87,3 +87,23 @@ export async function revokeOpenInvitesForEmail(email: string): Promise<void> {
     .set({ revokedAt: new Date() })
     .where(and(eq(invites.email, normalizeEmail(email)), isOpen()));
 }
+
+/**
+ * Neue Einladung anlegen und alle bisher offenen fuer dieselbe Adresse widerrufen – in einer
+ * Transaktion, serialisiert je Adresse (Advisory-Lock): parallel nie zwei offene Einladungen.
+ */
+export async function replaceOpenInvite(input: { email: string; token: string; invitedBy: string | null }) {
+  const email = normalizeEmail(input.email);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invite:${email}`}))`);
+    await tx
+      .update(invites)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(invites.email, email), isOpen()));
+    const [row] = await tx
+      .insert(invites)
+      .values({ email, tokenHash: hashInviteToken(input.token), invitedBy: input.invitedBy, expiresAt: inviteExpiry() })
+      .returning();
+    return row!;
+  });
+}

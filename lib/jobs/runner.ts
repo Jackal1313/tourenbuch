@@ -34,17 +34,17 @@ export async function runJobs(opts: { timeBudgetMs?: number; batchSize?: number 
         if (!handler) throw new Error(`Kein Handler fuer Job-Typ "${job.type}"`);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await handler(job.payload as any, { jobId: job.id, attempt: job.attempts, maxAttempts: job.maxAttempts });
-        await completeJob(job.id);
+        await completeJob(job);
         summary.done++;
       } catch (err) {
         if (err instanceof JobDeferError) {
-          await deferJob(job.id, err.runAfter);
+          await deferJob(job, err.runAfter);
           summary.deferred++;
         } else {
           console.error(`[jobs] ${job.type} (${job.id}) Versuch ${job.attempts} fehlgeschlagen:`, err);
           const outcome = await failJob(job, err);
           if (outcome === "failed") summary.failed++;
-          else summary.retried++;
+          else if (outcome === "retry") summary.retried++;
         }
       }
     }

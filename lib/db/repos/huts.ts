@@ -215,17 +215,35 @@ export type DeleteCustomHutResult = "ok" | "not_found" | "forbidden" | "has_visi
 
 /** Loeschen: Ersteller oder Admin, nur wenn niemand Besuche dort eingetragen hat. */
 export async function deleteCustomHut(user: { id: string; isAdmin?: boolean }, id: string): Promise<DeleteCustomHutResult> {
-  const existing = await getCustomHut(id);
-  if (!existing) return "not_found";
-  if (!canEditCustomHut(user, existing)) return "forbidden";
-  const [{ n } = { n: 0 }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(hutVisits)
-    .where(eq(hutVisits.hutRef, `custom:${id}`));
-  if (n > 0) return "has_visits";
-  await db.delete(hutOverrides).where(eq(hutOverrides.hutRef, `custom:${id}`));
-  await db.delete(hutsCustom).where(eq(hutsCustom.id, id));
-  return "ok";
+  if (!isUuid(id)) return "not_found";
+  // In einer Transaktion mit Zeilensperre: ein parallel angelegter Besuch (sperrt per
+  // `lockCustomHutRefs` FOR KEY SHARE) wartet bzw. wird hier gesehen -> kein Besuch ohne Huette.
+  return db.transaction(async (tx) => {
+    const [existing] = await tx.select().from(hutsCustom).where(eq(hutsCustom.id, id)).for("update");
+    if (!existing) return "not_found" as const;
+    if (!canEditCustomHut(user, existing)) return "forbidden" as const;
+    const [{ n } = { n: 0 }] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(hutVisits)
+      .where(eq(hutVisits.hutRef, `custom:${id}`));
+    if (n > 0) return "has_visits" as const;
+    await tx.delete(hutOverrides).where(eq(hutOverrides.hutRef, `custom:${id}`));
+    await tx.delete(hutsCustom).where(eq(hutsCustom.id, id));
+    return "ok" as const;
+  });
+}
+
+type LockTx = Pick<typeof db, "select">;
+
+/**
+ * Eigene Huetten der Referenzen FOR KEY SHARE sperren (innerhalb einer Transaktion, vor dem Anlegen
+ * von Besuchen). Liefert die IDs, die noch existieren. Gegenstueck zu `deleteCustomHut`.
+ */
+export async function lockCustomHutRefs(tx: LockTx, refs: readonly string[]): Promise<Set<string>> {
+  const ids = [...new Set(refs.filter((r) => r.startsWith("custom:")).map((r) => r.slice(7)).filter(isUuid))];
+  if (!ids.length) return new Set();
+  const rows = await tx.select({ id: hutsCustom.id }).from(hutsCustom).where(inArray(hutsCustom.id, ids)).for("key share");
+  return new Set(rows.map((r) => r.id));
 }
 
 // ---------------------------------------------------------------------------
@@ -333,11 +351,17 @@ export type VisitWriteResult = { ok: true; visit: HutVisitRow } | { ok: false; e
 export async function createVisit(userId: string, input: VisitInput): Promise<VisitWriteResult> {
   if (!(await hutExists(input.hutRef))) return { ok: false, error: "unknown_hut" };
   if (input.tourId && !(await tourReadable(userId, input.tourId))) return { ok: false, error: "tour_forbidden" };
-  const [row] = await db
-    .insert(hutVisits)
-    .values({ ...input, userId })
-    .returning();
-  return { ok: true, visit: row! };
+  return db.transaction(async (tx) => {
+    // Eigene Huette sperren, damit sie nicht parallel geloescht wird (deleteCustomHut)
+    if (input.hutRef.startsWith("custom:") && !(await lockCustomHutRefs(tx, [input.hutRef])).size) {
+      return { ok: false, error: "unknown_hut" } as const;
+    }
+    const [row] = await tx
+      .insert(hutVisits)
+      .values({ ...input, userId })
+      .returning();
+    return { ok: true, visit: row! } as const;
+  });
 }
 
 /** Eigenen Besuch aendern (Huette bleibt unveraendert). */
@@ -390,7 +414,8 @@ export async function listVisitsForExport(userId: string): Promise<HutVisitExpor
   const rows = await db
     .select({ visit: hutVisits, tourTitle: tours.title })
     .from(hutVisits)
-    .leftJoin(tours, eq(tours.id, hutVisits.tourId))
+    // Titel nur von Touren, die der Nutzer (noch) lesen darf
+    .leftJoin(tours, and(eq(tours.id, hutVisits.tourId), tourReadableBy(userId)))
     .where(eq(hutVisits.userId, userId))
     .orderBy(sql`${hutVisits.date} desc nulls last`, desc(hutVisits.createdAt))
     .limit(10_000);

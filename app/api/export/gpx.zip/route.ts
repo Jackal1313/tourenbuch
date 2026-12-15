@@ -10,20 +10,39 @@ import { loadTourGpx } from "@/lib/tour-gpx";
 import { parseTourFilters } from "@/lib/tour-filters";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/** Originale gleichzeitig aus dem Blob-Speicher laden (begrenzt, schont Speicher und S3). */
+const LOAD_CONCURRENCY = 6;
+
+/** `fn` fuer alle Elemente mit hoechstens `limit` gleichzeitigen Aufrufen; Reihenfolge bleibt erhalten. */
+async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
 
 export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const rows = await listToursForGpxExport(user.id, parseTourFilters(new URL(req.url).searchParams));
-  const entries: GpxZipEntry[] = [];
-  for (const t of rows) {
+  const loaded = await mapLimit(rows, LOAD_CONCURRENCY, async (t): Promise<GpxZipEntry | null> => {
     try {
       const gpx = await loadTourGpx(t);
-      if (gpx) entries.push({ date: t.date, title: t.title, gpx });
+      return gpx ? { date: t.date, title: t.title, gpx } : null;
     } catch (e) {
       console.error("[export] GPX nicht lesbar", t.id, e);
+      return null;
     }
-  }
+  });
+  const entries = loaded.filter((e): e is GpxZipEntry => e !== null);
   if (!entries.length) return NextResponse.json({ error: "no tracks" }, { status: 404 });
   const { zip } = buildGpxZip(entries);
   const stamp = new Date().toISOString().slice(0, 10);

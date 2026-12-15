@@ -522,7 +522,8 @@ describe.skipIf(!TEST_DB)("Strava (Integration, gemockt)", () => {
     const ev = (o: Record<string, unknown>) => ({ object_type: "activity", aspect_type: "create", owner_id: 111, object_id: 7100, subscription_id: 5, event_time: 1, ...o });
 
     // subscription_id ist Pflicht; mit gesetzter ID muss sie passen
-    const { subscription_id: _omit, ...noSub } = ev({});
+    const noSub: Record<string, unknown> = ev({});
+    delete noSub.subscription_id;
     expect(await m.webhook.acceptWebhookEvent(noSub)).toBe("invalid");
     process.env.STRAVA_WEBHOOK_SUBSCRIPTION_ID = "5";
     try {

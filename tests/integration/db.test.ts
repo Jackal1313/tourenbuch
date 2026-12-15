@@ -164,4 +164,32 @@ describe.skipIf(!TEST_DB)("Datenbank (Integration)", () => {
     const summary = await m.runner.runJobs({ timeBudgetMs: 5_000 });
     expect(summary).toMatchObject({ claimed: 2, done: 1, failed: 1 });
   });
+
+  it("Job-Queue: haengende Jobs, Lock-Besitz", async () => {
+    const q = m.queue;
+    const { eq } = await import("drizzle-orm");
+    await m.db.db.delete(m.schema.jobs);
+    const stale = new Date(Date.now() - 60 * 60 * 1000);
+
+    // Haengender Job mit Restversuchen: neu vergeben; alter Claimer darf ihn nicht mehr abschliessen
+    const id = (await q.enqueueJob("system.noop", {}, { maxAttempts: 3 }))!;
+    const [first] = await q.claimJobs(10);
+    await m.db.db.update(m.schema.jobs).set({ lockedAt: stale }).where(eq(m.schema.jobs.id, id));
+    const [second] = await q.claimJobs(10);
+    expect(second.id).toBe(id);
+    expect(second.attempts).toBe(2);
+    expect(await q.completeJob(first)).toBe(false);
+    expect(await q.failJob(first, new Error("alt"))).toBe("lost");
+    expect(await q.completeJob(second)).toBe(true);
+    expect(await q.completeJob(second)).toBe(false);
+
+    // Haengender Job ohne Restversuche: failed statt erneut vergeben
+    const id2 = (await q.enqueueJob("system.noop", {}, { maxAttempts: 1 }))!;
+    await q.claimJobs(10);
+    await m.db.db.update(m.schema.jobs).set({ lockedAt: stale }).where(eq(m.schema.jobs.id, id2));
+    expect(await q.claimJobs(10)).toEqual([]);
+    const [row] = await m.db.db.select().from(m.schema.jobs).where(eq(m.schema.jobs.id, id2));
+    expect(row!.state).toBe("failed");
+    expect(row!.lastError).toMatch(/Lock verwaist/);
+  });
 });

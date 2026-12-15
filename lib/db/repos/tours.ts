@@ -653,11 +653,15 @@ export async function listToursForExport(userId: string, filters: TourFilters = 
       .from(tourParticipants)
       .innerJoin(users, eq(users.id, tourParticipants.userId))
       .where(inArray(tourParticipants.tourId, ids)),
+    // Gruppennamen wie getTourShareGroups: Besitzer sieht alle, andere nur Gruppen, in denen sie Mitglied sind
     db
       .select({ tourId: tourShares.tourId, name: groups.name })
       .from(tourShares)
       .innerJoin(groups, eq(groups.id, tourShares.groupId))
-      .where(inArray(tourShares.tourId, ids)),
+      .innerJoin(tours, eq(tours.id, tourShares.tourId))
+      .leftJoin(groupMembers, and(eq(groupMembers.groupId, groups.id), eq(groupMembers.userId, userId)))
+      .where(and(inArray(tourShares.tourId, ids), sql`(${tours.ownerId} = ${userId} or ${groupMembers.userId} is not null)`))
+      .orderBy(asc(groups.name)),
   ]);
 
   const group = <T extends { tourId: string }>(rows: T[]) => {
@@ -706,7 +710,7 @@ export async function findOwnToursBySourceUrl(userId: string, urls: string[]): P
 }
 
 /** Touren fuer den GPX-ZIP-Export: gefiltert, nur fuer `userId` sichtbare, mit Track bzw. Original-GPX. */
-export const GPX_EXPORT_MAX_TOURS = 300;
+export const GPX_EXPORT_MAX_TOURS = 150;
 
 export async function listToursForGpxExport(
   userId: string,

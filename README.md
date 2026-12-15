@@ -143,7 +143,7 @@ Einrichtung (einmalig, manuell):
   max. 40 Fotos je Tour. Blobs unter `tours/<id>/photos/`; Auslieferung über `GET /api/photos/[id]` mit Rechteprüfung
   (Foto lesbar, wenn die Tour lesbar ist). Beim Löschen der Tour werden die Blobs mit entfernt.
 - **GPX-ZIP** (`/api/export/gpx.zip`): wie der CSV-Export mit denselben Filtern, nur sichtbare Touren mit Track,
-  höchstens 300, Dateinamen `datum-titel.gpx`.
+  höchstens 150, Dateinamen `datum-titel.gpx`.
 - **PWA / Offline**: handgeschriebener Service Worker `public/sw.js` (kein `@serwist/next`: das Plugin setzt Webpack
   voraus, der Build läuft mit Turbopack). Er wird nur in Produktion registriert. Statische Assets: cache-first. Seiten:
   network-first, zuletzt besuchte Seiten (max. 30) offline lesbar, sonst `/offline`. Kartenkacheln: max. 150 im Cache.

@@ -65,11 +65,15 @@ export async function resolveRoute(
   peak: { osmId?: number | null; name: string },
   input: RouteInput,
 ): Promise<string> {
+  const peakCond = peak.osmId ? eq(routes.peakOsmId, peak.osmId) : and(isNull(routes.peakOsmId), eq(routes.peakName, peak.name));
   if (input.routeId) {
-    const [hit] = await tx.select({ id: routes.id }).from(routes).where(eq(routes.id, input.routeId)).limit(1);
+    // Nur Routen DIESES Gipfels uebernehmen (sonst liesse sich eine fremde Route an jeden Gipfel haengen)
+    const samePeak = peak.osmId
+      ? eq(routes.peakOsmId, peak.osmId)
+      : and(isNull(routes.peakOsmId), sql`lower(${routes.peakName}) = lower(${peak.name})`);
+    const [hit] = await tx.select({ id: routes.id }).from(routes).where(and(eq(routes.id, input.routeId), samePeak)).limit(1);
     if (hit) return hit.id;
   }
-  const peakCond = peak.osmId ? eq(routes.peakOsmId, peak.osmId) : and(isNull(routes.peakOsmId), eq(routes.peakName, peak.name));
   const [existing] = await tx
     .select({ id: routes.id })
     .from(routes)
