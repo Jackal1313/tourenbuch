@@ -39,3 +39,8 @@ export function toSessionUser(row: Pick<UserRow, "id" | "email" | "name" | "disp
 export function userLabel(u: { displayName?: string | null; name?: string | null; email: string }): string {
   return u.displayName || u.name || u.email.split("@")[0];
 }
+
+/** Anzeigename setzen (leer = zurueck auf Namen/E-Mail-Teil). */
+export async function updateUserDisplayName(userId: string, displayName: string | null): Promise<void> {
+  await db.update(users).set({ displayName }).where(eq(users.id, userId));
+}

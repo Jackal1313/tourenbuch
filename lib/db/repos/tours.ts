@@ -26,6 +26,7 @@ import {
 import { listCompanionsForTours, replaceTourCompanionsTx } from "./companions";
 import { resolveRoute, type RouteInput } from "./routes";
 import { replaceTourUserSharesTx } from "./shares";
+import { publicUserNameSql } from "./users";
 import { syncTourHuts, type TourHutWrite } from "./tour-huts";
 
 export type { TourFilters };
@@ -116,7 +117,7 @@ function orderBy(filters: TourFilters): SQL[] {
 /** Alle fuer `userId` sichtbaren Touren mit Gipfeln, Schwierigkeiten und Wettersymbol. */
 export async function listVisibleTours(userId: string, filters: TourFilters = {}): Promise<TourListItem[]> {
   const rows = await db
-    .select({ ...listColumns, ownerName: sql<string | null>`coalesce(${users.displayName}, ${users.name}, ${users.email})` })
+    .select({ ...listColumns, ownerName: publicUserNameSql })
     .from(tours)
     .innerJoin(users, eq(users.id, tours.ownerId))
     .where(and(...buildTourFilterConditions(userId, filters)))
@@ -134,7 +135,7 @@ export async function listToursByIds(userId: string, ids: readonly string[]): Pr
   const wanted = ids.filter(isUuid);
   if (!wanted.length) return [];
   const rows = await db
-    .select({ ...listColumns, ownerName: sql<string | null>`coalesce(${users.displayName}, ${users.name}, ${users.email})` })
+    .select({ ...listColumns, ownerName: publicUserNameSql })
     .from(tours)
     .innerJoin(users, eq(users.id, tours.ownerId))
     .where(and(inArray(tours.id, wanted), tourReadableBy(userId)));
@@ -200,6 +201,19 @@ async function enrichListRows(userId: string, rows: ListRow[]): Promise<TourList
 }
 
 /** Auswahlwerte fuer die Filterleiste: vorhandene Jahre und Besitzer der sichtbaren Touren. */
+/** Anzahl je Reiter der Tourenseite (eigene Ideen, eigene gemachte, mit mir geteilt). */
+export async function getTourTabCounts(userId: string): Promise<Record<"ideas" | "done" | "shared", number>> {
+  const count = async (tab: "ideas" | "done" | "shared") => {
+    const [r] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(tours)
+      .where(and(...buildTourFilterConditions(userId, { tab })));
+    return r?.n ?? 0;
+  };
+  const [ideas, done, shared] = await Promise.all([count("ideas"), count("done"), count("shared")]);
+  return { ideas, done, shared };
+}
+
 export async function getFilterOptions(userId: string): Promise<{ years: number[]; people: { id: string; name: string }[] }> {
   const [yearRows, peopleRows] = await Promise.all([
     db
@@ -207,7 +221,7 @@ export async function getFilterOptions(userId: string): Promise<{ years: number[
       .from(tours)
       .where(and(tourReadableBy(userId), sql`${tours.date} is not null`)),
     db
-      .selectDistinct({ id: users.id, name: sql<string>`coalesce(${users.displayName}, ${users.name}, ${users.email})` })
+      .selectDistinct({ id: users.id, name: publicUserNameSql })
       .from(tours)
       .innerJoin(users, eq(users.id, tours.ownerId))
       .where(tourReadableBy(userId)),
@@ -260,7 +274,7 @@ export async function getTourDetail(userId: string, tourId: string): Promise<Tou
       .where(eq(tourDifficulties.tourId, tourId))
       .orderBy(asc(tourDifficulties.sortOrder)),
     db
-      .select({ name: sql<string>`coalesce(${users.displayName}, ${users.name}, ${users.email})` })
+      .select({ name: publicUserNameSql })
       .from(users)
       .where(eq(users.id, base.tour.ownerId))
       .limit(1),
@@ -594,7 +608,7 @@ export async function listToursForExport(userId: string, filters: TourFilters = 
   ) as Omit<typeof all, "track" | "profile" | "startPoint">;
   const [tourRows, peakRows, diffRows, weatherRows, companionsBy] = await Promise.all([
     db
-      .select({ ...cols, ownerName: sql<string>`coalesce(${users.displayName}, ${users.name}, ${users.email})` })
+      .select({ ...cols, ownerName: publicUserNameSql })
       .from(tours)
       .innerJoin(users, eq(users.id, tours.ownerId))
       .where(inArray(tours.id, ids)),

@@ -23,21 +23,35 @@ test.describe("Mobil 375x812", () => {
 
     // Tourenliste
     await expect(page.getByRole("heading", { level: 1, name: "Touren" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Neue Tour" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Bereich" }).getByRole("link", { name: /Ideen/ })).toBeVisible();
 
-    // Navigation: Huetten, dann "Mehr"-Menue
+    // Bottom-Bar: Touren, Karte, hervorgehobenes Plus in der Mitte, Huetten, Mehr
+    await expect(nav.getByRole("link", { name: "Karte" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Tour hinzufügen" })).toHaveAttribute("href", "/tours/add");
+    const [mapBox, plusBox, hutBox] = [
+      await nav.getByRole("link", { name: "Karte" }).boundingBox(),
+      await nav.getByRole("link", { name: "Tour hinzufügen" }).boundingBox(),
+      await nav.getByRole("link", { name: "Hütten" }).boundingBox(),
+    ];
+    expect(mapBox!.x).toBeLessThan(plusBox!.x);
+    expect(plusBox!.x).toBeLessThan(hutBox!.x);
+
+    // Navigation: Huetten, dann "Mehr"-Menue mit Einstellungen
     await nav.getByRole("link", { name: "Hütten" }).click();
     await expect(page).toHaveURL(/\/huts/);
     await nav.getByRole("button", { name: "Mehr" }).click();
-    await expect(page.getByRole("menuitem", { name: "Statistik" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Einladungen" })).toBeVisible();
-    await page.keyboard.press("Escape");
+    for (const name of ["Listen", "Auswertung", "Strava", "Einstellungen", "Einladungen"]) {
+      await expect(page.getByRole("menuitem", { name })).toBeVisible();
+    }
+    await page.getByRole("menuitem", { name: "Einstellungen" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Einstellungen" })).toBeVisible();
+    expect(await overflow()).toBeLessThanOrEqual(1);
     await nav.getByRole("link", { name: "Touren" }).click();
-    await expect(page).toHaveURL(/\/tours$/);
+    await expect(page).toHaveURL(/\/tours/);
 
-    // Tourformular: erreichbar, bedienbar, Speichern-Leiste sichtbar und nicht von der Navigation verdeckt
-    await page.getByRole("link", { name: "Neue Tour" }).click();
-    await expect(page).toHaveURL(/\/tours\/new/);
+    // Tourformular (Von-Hand-Weg): bedienbar, Speichern-Leiste sichtbar und nicht von der Navigation verdeckt
+    await page.goto("/tours/new");
     await page.getByLabel("Titel").fill("Mobile Tour E2E");
     await page.getByLabel("Datum", { exact: true }).fill("01.09.2026");
     expect(await overflow()).toBeLessThanOrEqual(1);

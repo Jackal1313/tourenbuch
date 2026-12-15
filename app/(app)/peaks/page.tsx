@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MountainIcon, SearchIcon } from "lucide-react";
+import { EvaluationTabs } from "@/components/stats/evaluation-tabs";
 import { PeakMapLoader } from "@/components/peaks/peak-map-loader";
 import type { MapPeak } from "@/components/peaks/peak-map";
 import { Button } from "@/components/ui/button";
@@ -32,12 +33,8 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold">Gipfelbuch</h1>
-        <Button asChild variant="outline">
-          <Link href="/stats">Statistik</Link>
-        </Button>
-      </div>
+      <h1 className="text-3xl font-semibold">Auswertung</h1>
+      <EvaluationTabs active="/peaks" />
 
       <form action="/peaks" method="get" className="flex flex-wrap gap-2">
         <div className="relative min-w-48 flex-1">
