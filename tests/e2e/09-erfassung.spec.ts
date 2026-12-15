@@ -109,7 +109,7 @@ test("3 GPX gleichzeitig als gemachte Touren speichern, Dublette und Teilfehler"
   await page.locator("#batch-files").setInputFiles(GPX("zugspitze-summit.gpx"));
   const again = page.getByTestId("batch-row").first();
   await expect(again).toContainText("Mögliche Dublette", { timeout: 30_000 });
-  await expect(again.getByRole("link", { name: /Zugspitze Gipfeltour/ })).toBeVisible();
+  await expect(again.getByRole("link", { name: /Zugspitze Gipfeltour/ }).first()).toBeVisible();
   // Zeile abwaehlbar: dann nichts zu speichern
   await again.getByRole("checkbox", { name: /übernehmen/ }).uncheck();
   await expect(page.getByRole("button", { name: /Alle speichern/ })).toBeDisabled();
