@@ -2,6 +2,7 @@
  * Huettenbesuche: Eingabe-Validierung (zod), Normalisierung und Huettenbuch-Statistik.
  * Rein, client- und serverseitig nutzbar. Datenzugriff: `lib/db/repos/huts.ts`.
  */
+import { rawInputError } from "./de-date-input";
 import { z } from "zod";
 import { isIsoDate } from "./dates";
 import { suggestSeason } from "./hut-utils";
@@ -62,6 +63,8 @@ export function normalizeVisit(v: VisitFormValues, tourType?: string | null): Vi
 export type VisitParse = { ok: true; input: VisitInput } | { ok: false; message: string };
 
 export function parseVisitFormData(formData: FormData): VisitParse {
+  const dateError = rawInputError(formData, "date", "date");
+  if (dateError) return { ok: false, message: dateError };
   const raw: Record<string, unknown> = {};
   for (const k of ["hutRef", "date", "kind", "nights", "season", "winterraum", "tourId", "rating", "notes"]) {
     const v = formData.get(k);
