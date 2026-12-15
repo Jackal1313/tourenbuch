@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // (Session-Cookie), das haelt das Datenzugriffsmodell fuer Feature-Agents einfach.
   cacheComponents: false,
   poweredByHeader: false,
+  // GPX/FIT-Upload bis 15 MB per Server Action.
+  experimental: { serverActions: { bodySizeLimit: "16mb" } },
   // Gipfel-/Huettendaten werden zur Laufzeit per fs gelesen (lib/peaks.ts, lib/huts-osm.ts):
   // explizit in die Serverless-Bundles / den Standalone-Build aufnehmen.
   outputFileTracingIncludes: { "/**": ["./data/**/*.json.gz"] },
