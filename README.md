@@ -85,7 +85,7 @@ TEST_DATABASE_URL=postgres://tourenbuch:tourenbuch@localhost:5432/tourenbuch_tes
 - `npm run db:generate` erzeugt SQL in `drizzle/`; danach entfernt `scripts/fix-geography-sql.mjs` die Anführungszeichen,
   die drizzle-kit um `geography(...)` setzt. Migrationen immer committen.
 - `drizzle/0000_enable_postgis.sql` aktiviert PostGIS (`CREATE EXTENSION IF NOT EXISTS postgis`).
-- Nur Standard-Postgres + PostGIS, keine Supabase-Spezialitäten → Umzug per `pg_dump`/`pg_restore`.
+- Nur Standard-Postgres + PostGIS, keine Supabase-Spezialitäten → Umzug per `pg_dump`/`pg_restore` ([Anleitung](docs/migration-homeserver.md)).
 
 ## Einladungen & Anmeldung (invite-only)
 
@@ -201,5 +201,8 @@ tests/unit, tests/integration
 
 - **Vercel:** Env-Variablen setzen, `DATABASE_URL` auf Supabase (Pooler, Port 6543). Migrationen von lokal oder CI
   mit `DATABASE_URL=… npm run db:migrate` anwenden.
-- **Docker/Homeserver:** `docker build -t tourenbuch .` (Next.js standalone, Node 24 Alpine), Port 3000.
+- **Docker/Homeserver:** `docker build -t tourenbuch .` (Next.js standalone, Node 24 Alpine), Port 3000; Health-Check `GET /api/health`.
+  Image-Pipeline: `.github/workflows/docker.yml` (manuell/Tag `v*`, GHCR). Stack-Vorlage: [`deploy/homeserver/`](deploy/homeserver/README.md).
+- **Umzug Vercel + Supabase → Homeserver:** [`docs/migration-homeserver.md`](docs/migration-homeserver.md)
+  (Dump/Restore `scripts/db-dump.ps1`/`db-restore.ps1`, Blob-Kopie `scripts/blob-mirror.ps1`, Cutover, Rollback, Fallstricke).
 - **CI:** `.github/workflows/ci.yml` (typecheck, lint, test inkl. DB-Tests gegen PostGIS-Service).

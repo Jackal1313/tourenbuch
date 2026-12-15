@@ -47,3 +47,6 @@ next-env.d.ts
 
 # Hutres-Export (enthaelt Kontaktdaten Dritter, nicht committen)
 /data/hutres-export*.json
+
+# Datenbank-Dumps (scripts/db-dump.ps1)
+/backups/

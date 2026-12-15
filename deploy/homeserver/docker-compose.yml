@@ -1,0 +1,203 @@
+# Tourenbuch auf dem Homeserver (Portainer-Stack in CT 102, Name "tourenbuch").
+# Vorlage - Quelle der Wahrheit nach dem Deployment ist der Portainer-Stack; Aenderungen danach hierher zurueckschreiben.
+# Stand: 2026-12-15 (Vorlage, noch nicht ausgerollt)
+#
+# Keine Secrets in dieser Datei: alle Werte kommen aus der .env (Portainer: "Environment variables"), Vorlage .env.example.
+# Von aussen erreichbar ist nur die App (HTTP, Port APP_PORT) - per Cloudflare Tunnel. Postgres und MinIO sind nicht
+# veroeffentlicht und nur im Stack-Netzwerk erreichbar.
+#
+# Optionale Profile:
+#   cron    Dienst "jobs-cron": ruft alle 15 min POST /api/jobs/run auf (Alternative zu GitHub Actions)
+#   tunnel  Dienst "cloudflared": Cloudflare Tunnel (nur, wenn nicht schon ein Tunnel in einem anderen Stack laeuft)
+# Start mit Profilen: docker compose --profile cron up -d   (Portainer: Env-Variable COMPOSE_PROFILES=cron,tunnel)
+name: tourenbuch
+
+services:
+  db:
+    container_name: tourenbuch_db
+    image: postgis/postgis:17-3.5 # gleiche Version wie lokal/CI; Major-Update nur per Dump/Restore
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tourenbuch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD setzen}
+      POSTGRES_DB: ${POSTGRES_DB:-tourenbuch}
+      POSTGRES_INITDB_ARGS: --data-checksums
+      TZ: Europe/Berlin
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # Nur auf dem CT selbst erreichbar (fuer pg_restore/psql per SSH); fuer Zugriff vom PC temporaer DB_BIND=0.0.0.0 setzen
+    ports:
+      - "${DB_BIND:-127.0.0.1}:${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+    restart: always
+
+  minio:
+    container_name: tourenbuch_minio
+    image: pgsty/minio:latest # Community-Build von MinIO (minio/minio nicht mehr auf Docker Hub), wie in der lokalen Entwicklung
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER setzen}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD setzen}
+      TZ: Europe/Berlin
+    volumes:
+      - minio-data:/data
+    # Konsole (Port 9001) und S3-API (9000) nur lokal auf dem CT, z. B. fuer den Blob-Umzug per SSH-Tunnel
+    ports:
+      - "${MINIO_BIND:-127.0.0.1}:${MINIO_PORT:-9000}:9000"
+      - "${MINIO_BIND:-127.0.0.1}:${MINIO_CONSOLE_PORT:-9001}:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: always
+
+  # Legt Bucket und einen eigenen S3-Zugang fuer die App an (nicht die Root-Zugangsdaten verwenden) und beendet sich.
+  minio-init:
+    container_name: tourenbuch_minio_init
+    image: pgsty/minio:latest # enthaelt den mc-Client
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: ${S3_BUCKET:-tourenbuch}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID setzen}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY setzen}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$S3_BUCKET"
+        # Benutzer anlegen (idempotent) und nur auf den Bucket beschraenken
+        mc admin user add local "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY" || true
+        cat > /tmp/policy.json <<POLICY
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*"],"Resource":["arn:aws:s3:::$$S3_BUCKET","arn:aws:s3:::$$S3_BUCKET/*"]}]}
+        POLICY
+        mc admin policy create local tourenbuch-app /tmp/policy.json
+        mc admin policy attach local tourenbuch-app --user "$$S3_ACCESS_KEY_ID"
+    restart: "no"
+
+  # Einmaliger Migrations-Job (Drizzle). Nach einem Restore des Supabase-Dumps ist er ein No-op, weil die
+  # Migrationstabelle (Schema drizzle) mit uebernommen wurde; bei einer neuen leeren DB legt er das Schema an.
+  migrate:
+    container_name: tourenbuch_migrate
+    image: ${TOURENBUCH_MIGRATE_IMAGE:-ghcr.io/jackal1313/tourenbuch-migrate:latest}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-tourenbuch}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-tourenbuch}
+    restart: "no"
+
+  app:
+    container_name: tourenbuch_app
+    image: ${TOURENBUCH_IMAGE:-ghcr.io/jackal1313/tourenbuch:latest}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      TZ: Europe/Berlin
+      APP_URL: ${APP_URL:?APP_URL setzen}
+      DATABASE_URL: postgres://${POSTGRES_USER:-tourenbuch}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-tourenbuch}
+      # Muessen die Werte der bisherigen Installation sein (Sessions, verschluesselte Strava-Tokens)
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET setzen}
+      AUTH_TRUST_HOST: "true"
+      STRAVA_TOKEN_KEY: ${STRAVA_TOKEN_KEY:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      # Mail (Brevo SMTP, unveraendert uebernehmen)
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST setzen}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:?EMAIL_FROM setzen}
+      JOBS_SECRET: ${JOBS_SECRET:?JOBS_SECRET setzen}
+      STRAVA_CLIENT_ID: ${STRAVA_CLIENT_ID:-}
+      STRAVA_CLIENT_SECRET: ${STRAVA_CLIENT_SECRET:-}
+      STRAVA_WEBHOOK_VERIFY_TOKEN: ${STRAVA_WEBHOOK_VERIFY_TOKEN:-}
+      STRAVA_WEBHOOK_SUBSCRIPTION_ID: ${STRAVA_WEBHOOK_SUBSCRIPTION_ID:-}
+      HUTRES_BASE_URL: ${HUTRES_BASE_URL:-}
+      # Blob-Speicher: MinIO im Stack
+      STORAGE_DRIVER: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-tourenbuch}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_FORCE_PATH_STYLE: "true"
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    healthcheck:
+      # busybox-wget im node:alpine-Image; /api/health prueft zusaetzlich die DB-Verbindung
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+    restart: always
+
+  # Optional (Profil "cron"): Job-Runner intern aufrufen, statt ueber GitHub Actions + Tunnel-URL.
+  jobs-cron:
+    profiles: ["cron"]
+    container_name: tourenbuch_jobs_cron
+    image: curlimages/curl:8.11.1
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      JOBS_SECRET: ${JOBS_SECRET}
+      JOBS_INTERVAL_SECONDS: ${JOBS_INTERVAL_SECONDS:-900}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          curl -sS --max-time 90 -X POST -H "Authorization: Bearer $$JOBS_SECRET" http://app:3000/api/jobs/run || echo "jobs/run fehlgeschlagen"
+          echo
+          sleep "$$JOBS_INTERVAL_SECONDS"
+        done
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    restart: always
+
+  # Optional (Profil "tunnel"): Cloudflare Tunnel, Public Hostname -> http://app:3000 (nur HTTP, keine DB-/MinIO-Ports).
+  cloudflared:
+    profiles: ["tunnel"]
+    container_name: tourenbuch_cloudflared
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: always
+
+volumes:
+  db-data:
+  minio-data:
