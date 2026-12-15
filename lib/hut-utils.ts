@@ -60,7 +60,7 @@ export interface CatalogHut {
 export interface HutView extends Omit<CatalogHut, "src"> {
   src: HutSource;
   customType?: CustomHutType;
-  /** Gemeinsame Notiz (`hut_overrides`, Feld `notes`). */
+  /** Eigene Notiz des Betrachters (`hut_overrides`, Feld `notes`). */
   notes?: string;
   /** Felder, die per Korrektur ueberschrieben sind. */
   overridden?: string[];

@@ -12,7 +12,7 @@ import { OVERRIDE_FIELDS, OVERRIDE_LABELS, type OverrideField } from "@/lib/hut-
 
 const FIELDS = Object.keys(OVERRIDE_FIELDS) as OverrideField[];
 
-/** Notiz oder Korrektur zu einer Huette (gilt fuer alle Nutzer, ueberlebt jede Katalog-Aktualisierung). Leerer Wert entfernt die Korrektur. */
+/** Notiz oder Korrektur zu einer Huette (gilt nur fuer den eigenen Nutzer, ueberlebt jede Katalog-Aktualisierung). Leerer Wert entfernt die Korrektur. */
 export function OverrideForm({ hutRef }: { hutRef: string }) {
   const [field, setField] = useState<OverrideField>("notes");
   const type = OVERRIDE_FIELDS[field];

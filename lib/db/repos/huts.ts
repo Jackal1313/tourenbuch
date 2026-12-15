@@ -5,7 +5,7 @@
  */
 import "server-only";
 import { and, asc, desc, eq, ilike, inArray, sql } from "drizzle-orm";
-import { canEditCustomHut, canEditHutVisit, hutVisitReadableBy, tourReadableBy } from "../../authz";
+import { canEditCustomHut, canEditHutVisit, tourReadableBy } from "../../authz";
 import { computeHutBookStats, type HutBookStats, type VisitInput } from "../../hut-visits";
 import { applyOverrides, isOverrideField, parseOverrideValue, type HutView, type OverrideField } from "../../hut-utils";
 import { allCatalogHuts, findCatalogHutsNearTrack, getCatalogHut, matchCatalogHutNames, searchCatalogHuts } from "../../huts";
@@ -14,7 +14,7 @@ import { buildIndex, nearTrack, type TrackPoint } from "../../osm-geo";
 import type { CustomHutType, HutRef } from "../../types";
 import { isHutRef } from "../../types";
 import { db } from "../index";
-import { hutOverrides, hutsCustom, hutVisits, tours, users } from "../schema";
+import { hutOverrides, hutsCustom, hutVisits, tours } from "../schema";
 
 export type CustomHutRow = typeof hutsCustom.$inferSelect;
 export type HutVisitRow = typeof hutVisits.$inferSelect;
@@ -45,13 +45,16 @@ export function customToView(row: CustomHutRow): HutView {
   return v;
 }
 
-/** Alle Korrekturen: Huette -> Feld -> Wert. */
-export async function loadOverrides(refs?: readonly string[]): Promise<Map<string, Map<string, unknown>>> {
+/** Eigene Korrekturen von `viewerId`: Huette -> Feld -> Wert (Korrekturen anderer bleiben unsichtbar). */
+export async function loadOverrides(viewerId: string, refs?: readonly string[]): Promise<Map<string, Map<string, unknown>>> {
   const rows = refs
     ? refs.length
-      ? await db.select().from(hutOverrides).where(inArray(hutOverrides.hutRef, [...refs] as HutRef[]))
+      ? await db
+          .select()
+          .from(hutOverrides)
+          .where(and(eq(hutOverrides.userId, viewerId), inArray(hutOverrides.hutRef, [...refs] as HutRef[])))
       : []
-    : await db.select().from(hutOverrides);
+    : await db.select().from(hutOverrides).where(eq(hutOverrides.userId, viewerId));
   const out = new Map<string, Map<string, unknown>>();
   for (const r of rows) {
     if (!isOverrideField(r.field)) continue;
@@ -72,9 +75,9 @@ export async function getCustomHut(id: string): Promise<CustomHutRow | null> {
   return row ?? null;
 }
 
-/** Katalog + eigene Eintraege, Korrekturen angewendet. */
-export async function listHutViews(): Promise<HutView[]> {
-  const [customs, overrides] = await Promise.all([listCustomHuts(), loadOverrides()]);
+/** Katalog + eigene Eintraege, Korrekturen des Betrachters angewendet. */
+export async function listHutViews(viewerId: string): Promise<HutView[]> {
+  const [customs, overrides] = await Promise.all([listCustomHuts(), loadOverrides(viewerId)]);
   const views: HutView[] = allCatalogHuts().map((h) => {
     const o = overrides.get(h.ref);
     return o ? applyOverrides(h as HutView, o) : (h as HutView);
@@ -87,7 +90,7 @@ export async function listHutViews(): Promise<HutView[]> {
 }
 
 /** Eine Huette (Katalog oder eigener Eintrag) mit Korrekturen; null, wenn unbekannt. */
-export async function getHutView(ref: string): Promise<HutView | null> {
+export async function getHutView(viewerId: string, ref: string): Promise<HutView | null> {
   if (!isHutRef(ref)) return null;
   let view: HutView | null = null;
   if (ref.startsWith("custom:")) {
@@ -98,7 +101,7 @@ export async function getHutView(ref: string): Promise<HutView | null> {
     if (h) view = h as HutView;
   }
   if (!view) return null;
-  const o = (await loadOverrides([ref])).get(ref);
+  const o = (await loadOverrides(viewerId, [ref])).get(ref);
   return applyOverrides(view, o);
 }
 
@@ -109,13 +112,13 @@ export async function hutExists(ref: string): Promise<boolean> {
 }
 
 /** Namen (mit Korrekturen) fuer Anzeigen in Listen; unbekannte Referenzen fehlen im Ergebnis. */
-export async function resolveHutNames(refs: readonly string[]): Promise<Map<string, string>> {
+export async function resolveHutNames(viewerId: string, refs: readonly string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const unique = [...new Set(refs)];
   const customIds = unique.filter((r) => r.startsWith("custom:") && isUuid(r.slice(7))).map((r) => r.slice(7));
   const [customRows, overrides] = await Promise.all([
     customIds.length ? db.select().from(hutsCustom).where(inArray(hutsCustom.id, customIds)) : Promise.resolve([] as CustomHutRow[]),
-    loadOverrides(unique),
+    loadOverrides(viewerId, unique),
   ]);
   for (const c of customRows) out.set(`custom:${c.id}`, c.name);
   for (const r of unique) {
@@ -130,7 +133,7 @@ export async function resolveHutNames(refs: readonly string[]): Promise<Map<stri
 }
 
 /** Namenssuche ueber Katalog und eigene Eintraege (Autocomplete). */
-export async function searchHutViews(query: string, limit = 10): Promise<HutView[]> {
+export async function searchHutViews(viewerId: string, query: string, limit = 10): Promise<HutView[]> {
   const q = query.trim();
   if (!q) return [];
   const catalog = searchCatalogHuts(q, limit);
@@ -141,24 +144,24 @@ export async function searchHutViews(query: string, limit = 10): Promise<HutView
     .orderBy(asc(hutsCustom.name))
     .limit(limit);
   const views = [...customs.map(customToView), ...catalog.map((h) => h as HutView)].slice(0, limit);
-  const overrides = await loadOverrides(views.map((v) => v.ref));
+  const overrides = await loadOverrides(viewerId, views.map((v) => v.ref));
   return views.map((v) => applyOverrides(v, overrides.get(v.ref)));
 }
 
 /** Eigene Eintraege <= `maxDistM` am Track, in Trackreihenfolge. */
-export async function customHutViewsNearTrack(points: TrackPoint[], maxDistM = 100): Promise<HutView[]> {
+export async function customHutViewsNearTrack(viewerId: string, points: TrackPoint[], maxDistM = 100): Promise<HutView[]> {
   const customs = (await listCustomHuts()).map(customToView);
   if (!customs.length || !points.length) return [];
   const hits = nearTrack(customs, buildIndex(customs), points, maxDistM).map((h) => h.item);
-  const overrides = await loadOverrides(hits.map((v) => v.ref));
+  const overrides = await loadOverrides(viewerId, hits.map((v) => v.ref));
   return hits.map((v) => applyOverrides(v, overrides.get(v.ref)));
 }
 
 /** Huetten <= `maxDistM` am Track: Katalog (in Trackreihenfolge) und eigene Eintraege. */
-export async function suggestHutViewsNearTrack(points: TrackPoint[], maxDistM = 100): Promise<HutView[]> {
+export async function suggestHutViewsNearTrack(viewerId: string, points: TrackPoint[], maxDistM = 100): Promise<HutView[]> {
   const catalog = findCatalogHutsNearTrack(points, maxDistM).map((h) => h as HutView);
-  const overrides = await loadOverrides(catalog.map((v) => v.ref));
-  return [...catalog.map((v) => applyOverrides(v, overrides.get(v.ref))), ...(await customHutViewsNearTrack(points, maxDistM))];
+  const overrides = await loadOverrides(viewerId, catalog.map((v) => v.ref));
+  return [...catalog.map((v) => applyOverrides(v, overrides.get(v.ref))), ...(await customHutViewsNearTrack(viewerId, points, maxDistM))];
 }
 
 export interface ImportedHutMatch {
@@ -169,7 +172,7 @@ export interface ImportedHutMatch {
 }
 
 /** Huettennamen aus einem URL-Import auf Katalog und eigene Eintraege abbilden (nur eindeutige Treffer). */
-export async function matchImportedHutNames(names: string[]): Promise<ImportedHutMatch[]> {
+export async function matchImportedHutNames(_viewerId: string, names: string[]): Promise<ImportedHutMatch[]> {
   if (!names.length) return [];
   const catalog = matchCatalogHutNames(names);
   const customs = (await listCustomHuts()).map(customToView);
@@ -235,37 +238,31 @@ export async function deleteCustomHut(user: { id: string; isAdmin?: boolean }, i
 export interface OverrideRow {
   field: OverrideField;
   value: unknown;
-  updatedByName: string | null;
   updatedAt: Date;
 }
 
-export async function listOverridesForHut(ref: string): Promise<OverrideRow[]> {
+/** Eigene Korrekturen von `viewerId` an einer Huette. */
+export async function listOverridesForHut(viewerId: string, ref: string): Promise<OverrideRow[]> {
   const rows = await db
-    .select({
-      field: hutOverrides.field,
-      value: hutOverrides.value,
-      updatedAt: hutOverrides.updatedAt,
-      by: sql<string | null>`coalesce(${users.displayName}, ${users.name}, ${users.email})`,
-    })
+    .select({ field: hutOverrides.field, value: hutOverrides.value, updatedAt: hutOverrides.updatedAt })
     .from(hutOverrides)
-    .leftJoin(users, eq(users.id, hutOverrides.updatedBy))
-    .where(eq(hutOverrides.hutRef, ref as HutRef));
-  return rows.filter((r) => isOverrideField(r.field)).map((r) => ({ field: r.field as OverrideField, value: r.value, updatedByName: r.by, updatedAt: r.updatedAt }));
+    .where(and(eq(hutOverrides.userId, viewerId), eq(hutOverrides.hutRef, ref as HutRef)));
+  return rows.filter((r) => isOverrideField(r.field)).map((r) => ({ field: r.field as OverrideField, value: r.value, updatedAt: r.updatedAt }));
 }
 
-/** Korrektur setzen (Wert) oder entfernen (null). Liefert false bei unbekannter Huette/ungueltigem Wert. */
+/** Eigene Korrektur setzen (Wert) oder entfernen (null); beruehrt nie Korrekturen anderer Nutzer. Liefert false bei unbekannter Huette/ungueltigem Wert. */
 export async function setOverride(userId: string, ref: string, field: OverrideField, raw: unknown): Promise<boolean> {
   if (!(await hutExists(ref))) return false;
   const value = parseOverrideValue(field, raw);
   if (value === undefined) return false;
   if (value === null) {
-    await db.delete(hutOverrides).where(and(eq(hutOverrides.hutRef, ref as HutRef), eq(hutOverrides.field, field)));
+    await db.delete(hutOverrides).where(and(eq(hutOverrides.userId, userId), eq(hutOverrides.hutRef, ref as HutRef), eq(hutOverrides.field, field)));
     return true;
   }
   await db
     .insert(hutOverrides)
-    .values({ hutRef: ref as HutRef, field, value, updatedBy: userId })
-    .onConflictDoUpdate({ target: [hutOverrides.hutRef, hutOverrides.field], set: { value, updatedBy: userId, updatedAt: new Date() } });
+    .values({ userId, hutRef: ref as HutRef, field, value })
+    .onConflictDoUpdate({ target: [hutOverrides.userId, hutOverrides.hutRef, hutOverrides.field], set: { value, updatedAt: new Date() } });
   return true;
 }
 
@@ -274,12 +271,8 @@ export async function setOverride(userId: string, ref: string, field: OverrideFi
 // ---------------------------------------------------------------------------
 
 export interface HutVisitWithMeta extends HutVisitRow {
-  ownerName: string;
-  isOwn: boolean;
   tourTitle: string | null;
 }
-
-const ownerNameSql = sql<string>`coalesce(${users.displayName}, ${users.name}, ${users.email})`;
 
 /** Eigene Besuche, neueste zuerst. */
 export async function listOwnVisits(userId: string): Promise<HutVisitRow[]> {
@@ -290,22 +283,16 @@ export async function listOwnVisits(userId: string): Promise<HutVisitRow[]> {
     .orderBy(sql`${hutVisits.date} desc nulls last`, desc(hutVisits.createdAt));
 }
 
-/** Besuche einer Huette, die `viewerId` sehen darf (eigene + ueber sichtbare Touren geteilte). */
+/** Eigene Besuche von `viewerId` an einer Huette (Besuche sind strikt privat). */
 export async function listVisitsForHut(viewerId: string, ref: string): Promise<HutVisitWithMeta[]> {
   const rows = await db
-    .select({ visit: hutVisits, ownerName: ownerNameSql, tourTitle: tours.title })
+    .select({ visit: hutVisits, tourTitle: tours.title })
     .from(hutVisits)
-    .innerJoin(users, eq(users.id, hutVisits.userId))
     .leftJoin(tours, and(eq(tours.id, hutVisits.tourId), tourReadableBy(viewerId)))
-    .where(and(eq(hutVisits.hutRef, ref as HutRef), hutVisitReadableBy(viewerId)))
+    .where(and(eq(hutVisits.hutRef, ref as HutRef), eq(hutVisits.userId, viewerId)))
     .orderBy(sql`${hutVisits.date} desc nulls last`, desc(hutVisits.createdAt));
-  return rows.map((r) => ({
-    ...r.visit,
-    ownerName: r.ownerName,
-    isOwn: r.visit.userId === viewerId,
-    // Join nur auf lesbare Touren: Titel fremder, nicht sichtbarer Touren bleiben verborgen
-    tourTitle: r.tourTitle,
-  }));
+  // Join nur auf lesbare Touren: Titel einer inzwischen nicht mehr sichtbaren Tour bleibt verborgen
+  return rows.map((r) => ({ ...r.visit, tourTitle: r.tourTitle }));
 }
 
 export async function getOwnVisit(userId: string, id: string): Promise<HutVisitRow | null> {
@@ -374,7 +361,7 @@ export async function getHutBook(userId: string): Promise<{
   const visits = await listOwnVisits(userId);
   const stats = computeHutBookStats(visits);
   const refs = [...(stats.favorite ? [stats.favorite.hutRef] : []), ...stats.top.map((t) => t.hutRef)];
-  return { stats, names: await resolveHutNames(refs) };
+  return { stats, names: await resolveHutNames(userId, refs) };
 }
 
 export interface HutVisitExportRow {
@@ -396,8 +383,8 @@ export async function listVisitsForExport(userId: string): Promise<HutVisitExpor
     .limit(10_000);
   const refs = [...new Set(rows.map((r) => r.visit.hutRef))];
   const [names, overrides, customs] = await Promise.all([
-    resolveHutNames(refs),
-    loadOverrides(refs),
+    resolveHutNames(userId, refs),
+    loadOverrides(userId, refs),
     db.select().from(hutsCustom).where(inArray(hutsCustom.id, refs.filter((r) => r.startsWith("custom:")).map((r) => r.slice(7)).filter(isUuid))),
   ]);
   const customById = new Map(customs.map((c) => [`custom:${c.id}`, c]));

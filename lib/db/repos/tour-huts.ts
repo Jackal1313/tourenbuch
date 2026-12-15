@@ -116,7 +116,7 @@ export async function listTourHuts(viewerId: string, tourId: string): Promise<To
     .where(and(eq(tourHuts.tourId, tourId), tourReadableBy(viewerId)))
     .orderBy(asc(tourHuts.sortOrder));
   if (!rows.length) return [];
-  const names = await resolveHutNames(rows.map((r) => r.hutRef));
+  const names = await resolveHutNames(viewerId, rows.map((r) => r.hutRef));
   return rows.map((r) => ({
     hutRef: r.hutRef,
     kind: r.kind,
@@ -203,14 +203,14 @@ async function computeSuggestions(userId: string, t: OwnTour, tx: Pick<typeof db
   if (mode === "track") {
     // Aus dem gespeicherten (vereinfachten) Track berechnet, kein Neuimport.
     const points = t.track!.map(([lon, lat]) => ({ lat, lon }));
-    const views = await suggestHutViewsNearTrack(points, 100);
+    const views = await suggestHutViewsNearTrack(userId, points, 100);
     const seen = new Set<string>();
     const items = views
       .filter((v) => (seen.has(v.ref) ? false : (seen.add(v.ref), true)))
       .map((v) => ({ ref: v.ref, name: v.name, ele: v.ele }));
     return items.length ? { ...base, items } : null;
   }
-  const names = await resolveHutNames(pending.map((r) => r.hutRef));
+  const names = await resolveHutNames(userId, pending.map((r) => r.hutRef));
   return {
     ...base,
     items: pending.map((r) => ({ ref: r.hutRef, name: names.get(r.hutRef) ?? r.hutRef, ele: getCatalogHut(r.hutRef)?.ele ?? null, kind: r.kind })),

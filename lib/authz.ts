@@ -25,15 +25,17 @@
  * Strava: Verbindung und Eingang (`strava_inbox`) sieht und aendert nur der eigene Nutzer
  * (auch Admins nicht); importierte Touren gehoeren dem Besitzer der Eingangszeile.
  *
- * Huettenbesuche (`hut_visits`): privat. Lesen darf der Besitzer; andere Nutzer nur, wenn der Besuch
- * an eine Tour gebunden ist (`tour_id`) und diese Tour fuer den Betrachter sichtbar ist (gleiche
- * Regeln wie `canReadTour`, also Teilnehmer/Gruppenfreigabe/alle Nutzer). Aendern/Loeschen: nur der
- * Besitzer. Einen Besuch an eine Tour binden darf nur, wer die Tour lesen kann.
+ * Huettenbesuche (`hut_visits`): strikt privat. Lesen, aendern und loeschen darf nur der Besitzer des
+ * Besuchs, auch wenn der Besuch an eine fuer andere sichtbare Tour gebunden ist (kein Lesezugriff ueber
+ * Touren, Gruppen oder Export). Einen Besuch an eine Tour binden darf der Besitzer nur, wenn er die
+ * Tour lesen kann.
  * Eigene Huetten (`huts_custom`): lesen alle, aendern Ersteller oder Admin, loeschen nur ohne Besuche.
- * Korrekturen (`hut_overrides`): jeder angemeldete Nutzer darf setzen/entfernen; wirken fuer alle.
+ * Korrekturen (`hut_overrides`): persoenlich. Jeder angemeldete Nutzer setzt/entfernt nur eigene
+ * Korrekturen (`user_id`); sie wirken nur fuer ihn (Katalog, Detail, Export, Karte/Filter), nie fuer
+ * andere (kein globaler Effekt, z. B. kein untergeschobener Website-Link).
  */
 import { sql, type SQL } from "drizzle-orm";
-import { groupMembers, hutVisits, stravaInbox, tourParticipants, tours, tourShares } from "./db/schema";
+import { groupMembers, stravaInbox, tourParticipants, tours, tourShares } from "./db/schema";
 import type { GroupRole, ParticipantStatus, TourVisibility } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -151,21 +153,6 @@ export function tourOwnedBy(userId: string): SQL {
   return sql`${tours.ownerId} = ${userId}`;
 }
 
-/**
- * WHERE-Bedingung "Huettenbesuch ist fuer userId lesbar" (Tabelle `hut_visits` unter ihrem Namen):
- * eigener Besuch oder Besuch an einer Tour, die `userId` lesen darf.
- */
-export function hutVisitReadableBy(userId: string): SQL {
-  return sql`(
-    ${hutVisits.userId} = ${userId}
-    or (
-      ${hutVisits.tourId} is not null and exists (
-        select 1 from ${tours} where ${tours.id} = ${hutVisits.tourId} and ${tourReadableBy(userId)}
-      )
-    )
-  )`;
-}
-
 // ---------------------------------------------------------------------------
 // Gruppen
 // ---------------------------------------------------------------------------
@@ -205,26 +192,12 @@ export function canEditHutVisit(userId: string | null | undefined, visit: { user
   return Boolean(userId) && visit.userId === userId;
 }
 
-/**
- * Huettenbesuch lesen: eigener Besuch immer, fremder nur ueber eine fuer den Betrachter sichtbare Tour.
- * @param tourReadable Ergebnis von `canReadTour` fuer die verknuepfte Tour (false/undefined ohne Tour).
- */
-export function canReadHutVisit(
-  userId: string | null | undefined,
-  visit: { userId: string; tourId: string | null },
-  tourReadable: boolean | undefined,
-): boolean {
-  if (!userId) return false;
-  if (visit.userId === userId) return true;
-  return visit.tourId != null && Boolean(tourReadable);
-}
-
 /** Besuch mit einer Tour verknuepfen: nur wenn der Nutzer die Tour sehen darf. */
 export function canLinkVisitToTour(userId: string | null | undefined, tourReadable: boolean): boolean {
   return Boolean(userId) && tourReadable;
 }
 
-/** Korrekturen/Notizen am Huettenkatalog: jeder angemeldete Nutzer (wirken fuer alle). */
+/** Korrekturen/Notizen am Huettenkatalog: jeder angemeldete Nutzer, nur fuer sich selbst sichtbar. */
 export function canEditHutOverride(userId: string | null | undefined): boolean {
   return Boolean(userId);
 }

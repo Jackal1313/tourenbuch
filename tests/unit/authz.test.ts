@@ -4,7 +4,6 @@ import {
   canEditHutOverride,
   canEditHutVisit,
   canLinkVisitToTour,
-  canReadHutVisit,
   canEditCustomHut,
   canEditTour,
   canEditWishlistItem,
@@ -141,26 +140,8 @@ describe("Planung (Phase 4)", () => {
 describe("Huettenbesuche", () => {
   const visit = { userId: B, tourId: null as string | null };
 
-  it("privat: nur der Besitzer liest, auch ohne Tour", () => {
-    expect(canReadHutVisit(B, visit, undefined)).toBe(true);
-    expect(canReadHutVisit(A, visit, undefined)).toBe(false);
-    expect(canReadHutVisit(A, visit, true)).toBe(false); // ohne Tour-Bindung hilft eine "lesbare Tour" nicht
-    expect(canReadHutVisit(null, visit, true)).toBe(false);
-  });
-
-  it("an Tour gebunden: lesbar nur, wenn die Tour fuer den Betrachter lesbar ist", () => {
-    const linked = { userId: B, tourId: "tour-1" };
-    expect(canReadHutVisit(A, linked, true)).toBe(true);
-    expect(canReadHutVisit(A, linked, false)).toBe(false);
-    expect(canReadHutVisit(C, linked, undefined)).toBe(false);
-    // gekoppelt an canReadTour: Gruppenfreigabe wirkt, private Tour nicht
-    const shared = canReadTour(A, { ownerId: B, visibility: "groups", participantIds: [], sharedGroupIds: ["g1"] }, ["g1"]);
-    const priv = canReadTour(A, { ownerId: B, visibility: "private", participantIds: [], sharedGroupIds: [] }, ["g1"]);
-    expect(canReadHutVisit(A, linked, shared)).toBe(true);
-    expect(canReadHutVisit(A, linked, priv)).toBe(false);
-  });
-
-  it("aendern/loeschen nur der Besitzer", () => {
+  it("aendern/loeschen nur der Besitzer, auch bei Tour-Bindung", () => {
+    expect(canEditHutVisit(A, { userId: B })).toBe(false);
     expect(canEditHutVisit(B, visit)).toBe(true);
     expect(canEditHutVisit(A, visit)).toBe(false);
     expect(canEditHutVisit(null, visit)).toBe(false);

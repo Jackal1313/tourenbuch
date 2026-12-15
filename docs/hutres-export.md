@@ -77,7 +77,7 @@ Die Spaltennamen aus `v_all_huts`/`caa_huts` (`hutName`, `altitude`, `totalBedsI
   Einträgen („Biwak“, „Notraum“) bis 60 m.
 - **Gebirge für OSM-only-Hütten**: von der nächsten Hutres-Hütte mit Gebirge (bis 60 km). Danach per Korrektur
   (`hut_overrides`, Feld `range`) änderbar.
-- Korrekturen und Notizen liegen in der Datenbank (`hut_overrides`) und hängen an `hutres:<id>`/`osm:<id>`,
+- Korrekturen und Notizen liegen in der Datenbank (`hut_overrides`, je Nutzer, nur für diesen sichtbar) und hängen an `hutres:<id>`/`osm:<id>`,
   überleben also jeden Neuaufbau, solange die IDs stabil bleiben.
 
 ## Deep Links

@@ -82,13 +82,13 @@ Regeln für Portabilität:
 - eine JSON-Exportdatei (einmalig manuell erzeugt, sofort nutzbar), oder
 - direkt die Hutres-DB über einen **eigenen Read-only-Postgres-Nutzer**, der nur eine Export-View `v_hut_export` lesen darf (kleine Änderung im Hutres-Repo, siehe unten)
 - Aktualisierung: GitHub-Action wöchentlich oder manuell; Hütten-IDs bleiben stabil (Hutres nutzt Upsert auf stabile Schlüssel)
-- Lokale Ergänzungen (Notizen, Korrekturen) hängen an der Hütten-ID, nie in der Katalogdatei → überleben jede Aktualisierung (`hut_overrides`: hut_ref, Feld, Wert)
+- Lokale Ergänzungen (Notizen, Korrekturen) hängen an der Hütten-ID, nie in der Katalogdatei → überleben jede Aktualisierung (`hut_overrides`: user_id, hut_ref, Feld, Wert; **persönlich**: nur für den Nutzer sichtbar, der sie setzt, kein globaler Effekt; eindeutig je user_id/hut_ref/Feld)
 
 - **Eigene Einträge** (Alm, Gasthaus, fehlende Hütte): Tabelle `huts_custom` (name, lat/lon, ele, type `hut`/`alm`/`biwak`/`gasthaus`, created_by) – für alle Nutzer sichtbar
-- **Besuche**: `hut_visits` (user_id, hut_ref `hutres:<id>`/`osm:<id>`/`custom:<id>`, date, nights (0 = Einkehr), **kind `overnight`/`stop`**, **season `summer`/`winter`** (aus Datum vorgeschlagen, änderbar), winterraum (bool), tour_id (optional), rating, **notes**)
+- **Besuche**: `hut_visits` (user_id, hut_ref `hutres:<id>`/`osm:<id>`/`custom:<id>`, date, nights (0 = Einkehr), **kind `overnight`/`stop`**, **season `summer`/`winter`** (aus Datum vorgeschlagen, änderbar), winterraum (bool), tour_id (optional), rating, **notes**; strikt privat, nur der Besitzer liest/ändert)
 - Touren verknüpfen Hütten (Einkehr unterwegs oder Übernachtung bei Mehrtagestour) → Besuche entstehen beim Speichern der Tour automatisch als Vorschlag; Tour bekommt dafür `end_date`
 - Hütten werden am Track automatisch vorgeschlagen (≤ 100 m), wie bei Gipfeln
-- **UI**: `/huts` Katalog mit Karte und Liste; Filter besucht/unbesucht, Übernachtung/Einkehr, Sommer/Winter, Gebirge, Selbstversorger, buchbar über, Verein; Hütten-Detail mit Kontaktdaten (Telefon/E-Mail anklickbar), Buchungsweg-Button und allen eigenen Besuchen (und denen der Gruppe, wenn geteilt) und Notizen; Statistik „Hüttenbuch": Anzahl Hütten, Nächte, Lieblingshütte
+- **UI**: `/huts` Katalog mit Karte und Liste; Filter besucht/unbesucht, Übernachtung/Einkehr, Sommer/Winter, Gebirge, Selbstversorger, buchbar über, Verein; Hütten-Detail mit Kontaktdaten (Telefon/E-Mail anklickbar), Buchungsweg-Button, eigenen Besuchen und Notizen (Besuche sind strikt privat, auch bei geteilten Touren; Korrekturen unter „Meine Korrektur (nur für dich sichtbar)“); Statistik „Hüttenbuch": Anzahl Hütten, Nächte, Lieblingshütte
 - CSV-Export auch für Hüttenbesuche
 
 ## Anbindung Hutres (`C:\vs\00private\hüttenreservierung`)

@@ -71,20 +71,20 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
     it("fuer alle sichtbar; aendern nur Ersteller oder Admin", async () => {
       const row = await m.huts.createCustomHut(u.a, input);
       id = row.id;
-      const views = await m.huts.listHutViews();
+      const views = await m.huts.listHutViews(u.a);
       expect(views.find((v) => v.ref === `custom:${id}`)).toMatchObject({ src: "custom", name: "Moaralm", customType: "alm", range: "Venedigergruppe" });
       expect(await m.huts.updateCustomHut({ id: u.b }, id, { ...input, name: "Gekapert" })).toBeNull();
       expect((await m.huts.updateCustomHut({ id: u.a }, id, { ...input, ele: 1700 }))!.ele).toBe(1700);
       expect((await m.huts.updateCustomHut({ id: u.c, isAdmin: true }, id, { ...input, name: "Moar-Alm" }))!.name).toBe("Moar-Alm");
-      expect((await m.huts.getHutView(`custom:${id}`))!.name).toBe("Moar-Alm");
+      expect((await m.huts.getHutView(u.b, `custom:${id}`))!.name).toBe("Moar-Alm");
     });
 
     it("Suche und Namensabgleich finden eigene Eintraege; Track-Vorschlag <= 100 m", async () => {
-      expect((await m.huts.searchHutViews("moar")).map((h) => h.ref)).toContain(`custom:${id}`);
-      expect((await m.huts.matchImportedHutNames(["Moar-Alm"]))[0]!.hut?.ref).toBe(`custom:${id}`);
-      const near = await m.huts.customHutViewsNearTrack([{ lat: 47.1003, lon: 12.2 }, { lat: 47.1006, lon: 12.2 }], 100);
+      expect((await m.huts.searchHutViews(u.b, "moar")).map((h) => h.ref)).toContain(`custom:${id}`);
+      expect((await m.huts.matchImportedHutNames(u.b, ["Moar-Alm"]))[0]!.hut?.ref).toBe(`custom:${id}`);
+      const near = await m.huts.customHutViewsNearTrack(u.b, [{ lat: 47.1003, lon: 12.2 }, { lat: 47.1006, lon: 12.2 }], 100);
       expect(near.map((h) => h.ref)).toEqual([`custom:${id}`]);
-      expect(await m.huts.customHutViewsNearTrack([{ lat: 47.2, lon: 12.2 }, { lat: 47.2005, lon: 12.2 }], 100)).toEqual([]);
+      expect(await m.huts.customHutViewsNearTrack(u.b, [{ lat: 47.2, lon: 12.2 }, { lat: 47.2005, lon: 12.2 }], 100)).toEqual([]);
     });
 
     it("Loeschen: nicht fuer Fremde, nicht mit Besuchen, sonst ja", async () => {
@@ -110,14 +110,14 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
       expect(await m.huts.createVisit(u.b, visit("custom:123e4567-e89b-12d3-a456-426614174000"))).toEqual({ ok: false, error: "unknown_hut" });
     });
 
-    it("Besuch ohne Tour ist privat", async () => {
+    it("Besuch ist privat", async () => {
       expect((await m.huts.listVisitsForHut(u.b, studl)).map((v) => v.id)).toContain(own);
       expect(await m.huts.listVisitsForHut(u.a, studl)).toEqual([]);
       expect(await m.huts.listVisitsForHut(u.c, studl)).toEqual([]);
       expect(await m.huts.listOwnVisits(u.a)).toEqual([]);
     });
 
-    it("an Tour gebundene Besuche sehen nur Betrachter, die die Tour sehen duerfen", async () => {
+    it("Besuche sind strikt privat, auch an sichtbaren Touren", async () => {
       g1 = (await m.groups.createGroup(u.b, "Gruppe")).id;
       await m.groups.addMemberByEmail(u.b, g1, "a@test.local");
       const confirm = (ref: string): import("@/lib/db/repos/tour-huts").TourHutWrite => ({ hutRef: ref as never, kind: "overnight", date: null, nights: 1, createVisit: true });
@@ -129,17 +129,12 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
 
       const asB = await m.huts.listVisitsForHut(u.b, other);
       expect(asB.map((v) => v.tourTitle).sort()).toEqual(["Gruppentour", "Offene Tour", "Private Tour"]);
-      // A (in der Gruppe): Gruppentour + offene Tour, nicht die private
-      const asA = await m.huts.listVisitsForHut(u.a, other);
-      expect(asA.map((v) => v.tourTitle).sort()).toEqual(["Gruppentour", "Offene Tour"]);
-      expect(asA.every((v) => !v.isOwn && v.ownerName === "Ben")).toBe(true);
-      // C (nicht in der Gruppe): nur die offene Tour
-      expect((await m.huts.listVisitsForHut(u.c, other)).map((v) => v.tourTitle)).toEqual(["Offene Tour"]);
-      // eigener Besuch ohne Tour bleibt fuer A unsichtbar
-      expect((await m.huts.listVisitsForHut(u.a, studl)).length).toBe(0);
-      // Tour wieder privat -> Besuch verschwindet fuer A
-      await m.tours.saveTourWithRelations(u.b, shared!.id, { fields: { title: "Gruppentour", visibility: "private" }, difficulties: [], peaks: [] });
-      expect((await m.huts.listVisitsForHut(u.a, other)).map((v) => v.tourTitle)).toEqual(["Offene Tour"]);
+      // A sieht die Touren (Gruppe/alle), aber keinen Besuch von B
+      expect(await m.huts.listVisitsForHut(u.a, other)).toEqual([]);
+      expect(await m.huts.listVisitsForHut(u.c, other)).toEqual([]);
+      expect(await m.huts.listVisitsForHut(u.a, studl)).toEqual([]);
+      expect((await m.tours.listVisibleTours(u.a)).map((t) => t.title)).toEqual(expect.arrayContaining(["Gruppentour", "Offene Tour"]));
+      expect(await m.huts.listOwnVisits(u.a)).toEqual([]);
     });
 
     it("Huetten einer Tour sieht nur, wer die Tour sehen darf", async () => {
@@ -163,8 +158,9 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
       expect(await m.huts.createVisit(u.a, visit(studl, { tourId: priv.id }))).toEqual({ ok: false, error: "tour_forbidden" });
       const open = (await m.tours.listVisibleTours(u.a)).find((t) => t.title === "Offene Tour")!;
       expect((await m.huts.createVisit(u.a, visit(studl, { tourId: open.id }))).ok).toBe(true);
-      // der von A verknuepfte Besuch ist ueber die offene Tour auch fuer B sichtbar, der Rest von A nicht
-      expect((await m.huts.listVisitsForHut(u.b, studl)).some((v) => v.userId === u.a)).toBe(true);
+      // der von A verknuepfte Besuch bleibt privat: B sieht ihn trotz gemeinsamer offener Tour nicht
+      expect((await m.huts.listVisitsForHut(u.b, studl)).some((v) => v.userId === u.a)).toBe(false);
+      expect((await m.huts.listVisitsForHut(u.a, studl)).map((v) => v.userId)).toEqual([u.a]);
     });
   });
 
@@ -248,29 +244,49 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
 
   describe("Korrekturen (Overrides)", () => {
     it("setzen, anwenden, ueberschreiben, entfernen; ungueltige Werte und unbekannte Huetten abgelehnt", async () => {
-      const base = await m.huts.getHutView(studl);
+      const base = await m.huts.getHutView(u.a, studl);
       expect(await m.huts.setOverride(u.a, studl, "phone", "+43 4876 8209")).toBe(true);
       expect(await m.huts.setOverride(u.b, studl, "notes", "Winterraum offen")).toBe(true);
       expect(await m.huts.setOverride(u.a, studl, "ele", "2810")).toBe(true);
       expect(await m.huts.setOverride(u.a, studl, "ele", "hoch")).toBe(false);
       expect(await m.huts.setOverride(u.a, "hutres:99999999", "phone", "1")).toBe(false);
-      const v = await m.huts.getHutView(studl);
-      expect(v).toMatchObject({ phone: "+43 4876 8209", notes: "Winterraum offen", ele: 2810 });
-      expect(v!.overridden!.sort()).toEqual(["ele", "notes", "phone"]);
+      const v = await m.huts.getHutView(u.a, studl);
+      expect(v).toMatchObject({ phone: "+43 4876 8209", ele: 2810 });
+      expect(v!.notes).toBeUndefined();
+      expect(v!.overridden!.sort()).toEqual(["ele", "phone"]);
       expect(v!.lat).toBe(base!.lat);
       // Katalog-Eintrag selbst bleibt unveraendert
       expect(m.catalog.getCatalogHut(studl)!.ele).toBe(base!.ele);
       // ueberschreiben (kein Duplikat)
-      await m.huts.setOverride(u.b, studl, "phone", "+43 111");
-      expect((await m.huts.listOverridesForHut(studl)).filter((o) => o.field === "phone")).toHaveLength(1);
-      expect((await m.huts.getHutView(studl))!.phone).toBe("+43 111");
-      // Namenskorrektur wirkt in Listen
+      await m.huts.setOverride(u.a, studl, "phone", "+43 111");
+      expect((await m.huts.listOverridesForHut(u.a, studl)).filter((o) => o.field === "phone")).toHaveLength(1);
+      expect((await m.huts.getHutView(u.a, studl))!.phone).toBe("+43 111");
+      // Namenskorrektur wirkt in Listen (nur fuer A)
       await m.huts.setOverride(u.a, studl, "name", "Stüdlhütte (neu)");
-      expect((await m.huts.resolveHutNames([studl])).get(studl)).toBe("Stüdlhütte (neu)");
-      expect((await m.huts.listHutViews()).find((x) => x.ref === studl)!.name).toBe("Stüdlhütte (neu)");
+      expect((await m.huts.resolveHutNames(u.a, [studl])).get(studl)).toBe("Stüdlhütte (neu)");
+      expect((await m.huts.listHutViews(u.a)).find((x) => x.ref === studl)!.name).toBe("Stüdlhütte (neu)");
       // entfernen
       expect(await m.huts.setOverride(u.a, studl, "phone", "")).toBe(true);
-      expect((await m.huts.getHutView(studl))!.phone).toBe(base!.phone);
+      expect((await m.huts.getHutView(u.a, studl))!.phone).toBe(base!.phone);
+    });
+
+    it("Korrektur von A wirkt nicht fuer B (Detail, Liste, Namen, Suche, Laden)", async () => {
+      const base = m.catalog.getCatalogHut(studl)!;
+      const asB = await m.huts.getHutView(u.b, studl);
+      expect(asB).toMatchObject({ name: base.name, ele: base.ele });
+      expect(asB!.overridden).toEqual(["notes"]); // nur Bens eigene Notiz
+      expect(asB!.notes).toBe("Winterraum offen");
+      expect((await m.huts.listHutViews(u.b)).find((x) => x.ref === studl)!.name).toBe(base.name);
+      expect((await m.huts.resolveHutNames(u.b, [studl])).get(studl)).toBe(base.name);
+      expect((await m.huts.searchHutViews(u.b, "Stüdlhütte", 5)).find((x) => x.ref === studl)!.ele).toBe(base.ele);
+      expect([...(await m.huts.loadOverrides(u.b)).get(studl)!.keys()]).toEqual(["notes"]);
+      expect(await m.huts.listOverridesForHut(u.b, studl)).toHaveLength(1);
+      // dritter Nutzer sieht gar keine Korrekturen
+      expect((await m.huts.getHutView(u.c, studl))!.overridden).toBeUndefined();
+      // B kann Korrektur von A weder ueberschreiben noch entfernen
+      await m.huts.setOverride(u.b, studl, "ele", "1000");
+      await m.huts.setOverride(u.b, studl, "ele", "");
+      expect((await m.huts.getHutView(u.a, studl))!.ele).toBe(2810);
     });
 
     it("ueberleben einen Neuaufbau des Katalogs (haengen nur an der Referenz)", async () => {
@@ -280,8 +296,8 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
       const rebuilt = [fromRaw(toRaw(m.catalog.searchCatalogHuts("Stüdlhütte", 1)[0]!))];
       expect(rebuilt[0]!.ref).toBe(studl);
       const { applyOverrides } = await import("@/lib/hut-utils");
-      const overrides = (await m.huts.loadOverrides([studl])).get(studl);
-      expect(applyOverrides(rebuilt[0]! as never, overrides)).toMatchObject({ ele: 2810, notes: "Winterraum offen" });
+      const overrides = (await m.huts.loadOverrides(u.a, [studl])).get(studl);
+      expect(applyOverrides(rebuilt[0]! as never, overrides)).toMatchObject({ ele: 2810 });
     });
   });
 
@@ -298,10 +314,12 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
       const rowsB = await m.huts.listVisitsForExport(u.b);
       expect(rowsB.every((r) => r.visit.userId === u.b)).toBe(true);
       expect(rowsB.map((r) => r.tourTitle).filter(Boolean).sort()).toEqual(["Gruppentour", "Offene Tour", "Private Tour"]);
-      expect(rowsB.find((r) => r.visit.hutRef === studl)).toMatchObject({ hutName: "Stüdlhütte (neu)", ele: 2810 });
+      // Korrekturen im Export: nur die des Exportierenden (B hat keine Namens-/Hoehenkorrektur)
+      expect(rowsB.find((r) => r.visit.hutRef === studl)).toMatchObject({ hutName: m.catalog.getCatalogHut(studl)!.name, ele: m.catalog.getCatalogHut(studl)!.ele });
       const rowsA = await m.huts.listVisitsForExport(u.a);
       expect(rowsA).toHaveLength(1);
       expect(rowsA[0]!.tourTitle).toBe("Offene Tour");
+      expect(rowsA[0]).toMatchObject({ hutName: "Stüdlhütte (neu)", ele: 2810 });
       const { hutVisitsToCsv } = await import("@/lib/hut-csv");
       const csv = hutVisitsToCsv(rowsB);
       expect(csv.startsWith("﻿")).toBe(true);

@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Hütten" };
 export default async function HutsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const filters = parseHutFilters(await searchParams);
-  const [all, visits, book] = await Promise.all([listHutViews(), listOwnVisits(user.id), getHutBook(user.id)]);
+  const [all, visits, book] = await Promise.all([listHutViews(user.id), listOwnVisits(user.id), getHutBook(user.id)]);
 
   const index = new Map<string, { kind: "overnight" | "stop"; season: "summer" | "winter" | null }[]>();
   const summary = new Map<string, OwnVisitSummary>();
