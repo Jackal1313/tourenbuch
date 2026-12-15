@@ -1,35 +1,32 @@
-// TEMP: wird durch Storage-Agent ersetzt
 import "server-only";
+import path from "node:path";
+import { createFsStore } from "./fs";
+import { s3ConfigFromEnv, createS3Store } from "./s3";
+import type { BlobStore } from "./types";
 
-export interface BlobStore {
-  put(key: string, body: Uint8Array, contentType: string): Promise<void>;
-  get(key: string): Promise<Uint8Array | null>;
-  delete(key: string): Promise<void>;
-  signedUrl(key: string, expiresSec?: number): Promise<string>;
+export type { BlobStore } from "./types";
+export { blobKey } from "./keys";
+
+/** Basisverzeichnis des fs-Treibers (auch fuer die Route `/api/blobs`). */
+export function fsBaseDir(): string {
+  return path.resolve(process.env.STORAGE_FS_DIR || "./.data/blobs");
 }
 
-const mem = new Map<string, { body: Uint8Array; contentType: string }>();
+let singleton: BlobStore | undefined;
 
-const store: BlobStore = {
-  async put(key, body, contentType) {
-    mem.set(key, { body: new Uint8Array(body), contentType });
-  },
-  async get(key) {
-    return mem.get(key)?.body ?? null;
-  },
-  async delete(key) {
-    mem.delete(key);
-  },
-  async signedUrl(key) {
-    return `/api/blob-temp/${encodeURIComponent(key)}`;
-  },
-};
-
+/** Singleton; Treiber per `STORAGE_DRIVER` = "s3" (Standard) | "fs". */
 export function getBlobStore(): BlobStore {
-  return store;
+  if (!singleton) {
+    const driver = process.env.STORAGE_DRIVER || "s3";
+    if (driver === "fs") {
+      const secret = process.env.AUTH_SECRET;
+      if (!secret) throw new Error("STORAGE_DRIVER=fs braucht AUTH_SECRET (signierte URLs)");
+      singleton = createFsStore({ baseDir: fsBaseDir(), secret });
+    } else if (driver === "s3") {
+      singleton = createS3Store(s3ConfigFromEnv());
+    } else {
+      throw new Error(`Unbekannter STORAGE_DRIVER: ${driver}`);
+    }
+  }
+  return singleton;
 }
-
-export const blobKey = {
-  gpx: (tourId: string) => `tours/${tourId}/track.gpx.gz`,
-  photo: (tourId: string, photoId: string) => `tours/${tourId}/photos/${photoId}.webp`,
-};
