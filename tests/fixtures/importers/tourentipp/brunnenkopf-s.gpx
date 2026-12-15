@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.1" creator="MagicMaps Tour Explorer" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
+  <trk>
+    <name>brunnenkopf-s</name>
+    <trkseg>
+      <trkpt lat="47.570033502" lon="10.953594446">
+        <ele>956.2</ele>
+        <time>2024-05-19T07:11:09Z</time>
+      </trkpt>
+      <trkpt lat="47.572235176" lon="10.953810699">
+        <ele>979.2</ele>
+        <time>2024-05-19T07:19:13Z</time>
+      </trkpt>
+      <trkpt lat="47.574511377" lon="10.952835414">
+        <ele>1018.0</ele>
+        <time>2024-05-19T07:24:35Z</time>
+      </trkpt>
+      <trkpt lat="47.575965039" lon="10.950017385">
+        <ele>1065.8</ele>
+        <time>2024-05-19T07:30:31Z</time>
+      </trkpt>
+      <trkpt lat="47.577202208" lon="10.950385686">
+        <ele>1100.4</ele>
+        <time>2024-05-19T07:34:51Z</time>
+      </trkpt>
+      <trkpt lat="47.578549683" lon="10.949467365">
+        <ele>1144.6</ele>
+        <time>2024-05-19T07:40:25Z</time>
+      </trkpt>
+      <trkpt lat="47.579741003" lon="10.950875441">
+        <ele>1185.4</ele>
+        <time>2024-05-19T07:44:59Z</time>
+      </trkpt>
+      <trkpt lat="47.580866860" lon="10.951094292">
+        <ele>1246.0</ele>
+        <time>2024-05-19T07:52:02Z</time>
+      </trkpt>
+      <trkpt lat="47.581027541" lon="10.947734825">
+        <ele>1295.5</ele>
+        <time>2024-05-19T07:58:34Z</time>
+      </trkpt>
+      <trkpt lat="47.581067523" lon="10.943519063">
+        <ele>1341.2</ele>
+        <time>2024-05-19T08:04:38Z</time>
+      </trkpt>
+      <trkpt lat="47.581411349" lon="10.940872058">
+        <ele>1373.9</ele>
+        <time>2024-05-19T08:09:21Z</time>
+      </trkpt>
+      <trkpt lat="47.582024150" lon="10.939405896">
+        <ele>1409.9</ele>
+        <time>2024-05-19T08:14:30Z</time>
+      </trkpt>
+      <trkpt lat="47.582572494" lon="10.940819168">
+        <ele>1451.2</ele>
+        <time>2024-05-19T08:20:13Z</time>
+      </trkpt>
+      <trkpt lat="47.582929479" lon="10.940551450">
+        <ele>1482.5</ele>
+        <time>2024-05-19T08:24:55Z</time>
+      </trkpt>
+      <trkpt lat="47.583738836" lon="10.935547287">
+        <ele>1535.4</ele>
+        <time>2024-05-19T08:32:45Z</time>
+      </trkpt>
+      <trkpt lat="47.583527193" lon="10.931432527">
+        <ele>1567.6</ele>
+        <time>2024-05-19T08:38:42Z</time>
+      </trkpt>
+      <trkpt lat="47.583074905" lon="10.927601494">
+        <ele>1595.0</ele>
+        <time>2024-05-19T08:43:42Z</time>
+      </trkpt>
+      <trkpt lat="47.581970003" lon="10.927193882">
+        <ele>1611.8</ele>
+        <time>2024-05-19T08:49:34Z</time>
+      </trkpt>
+      <trkpt lat="47.582356157" lon="10.925952354">
+        <ele>1648.3</ele>
+        <time>2024-05-19T08:53:11Z</time>
+      </trkpt>
+      <trkpt lat="47.582613397" lon="10.924461549">
+        <ele>1694.0</ele>
+        <time>2024-05-19T08:57:49Z</time>
+      </trkpt>
+      <trkpt lat="47.582717417" lon="10.923894513">
+        <ele>1702.6</ele>
+        <time>2024-05-19T09:09:31Z</time>
+      </trkpt>
+      <trkpt lat="47.582557825" lon="10.924881315">
+        <ele>1671.4</ele>
+        <time>2024-05-19T09:13:43Z</time>
+      </trkpt>
+      <trkpt lat="47.582345763" lon="10.926212696">
+        <ele>1630.0</ele>
+        <time>2024-05-19T09:17:26Z</time>
+      </trkpt>
+      <trkpt lat="47.581956340" lon="10.927264374">
+        <ele>1595.9</ele>
+        <time>2024-05-19T09:21:47Z</time>
+      </trkpt>
+      <trkpt lat="47.583033247" lon="10.927409967">
+        <ele>1579.6</ele>
+        <time>2024-05-19T09:46:46Z</time>
+      </trkpt>
+      <trkpt lat="47.582895700" lon="10.929810880">
+        <ele>1542.6</ele>
+        <time>2024-05-19T09:53:00Z</time>
+      </trkpt>
+      <trkpt lat="47.582145855" lon="10.929993354">
+        <ele>1503.2</ele>
+        <time>2024-05-19T09:57:37Z</time>
+      </trkpt>
+      <trkpt lat="47.581255361" lon="10.930923745">
+        <ele>1455.6</ele>
+        <time>2024-05-19T10:03:06Z</time>
+      </trkpt>
+      <trkpt lat="47.579981983" lon="10.931779789">
+        <ele>1410.9</ele>
+        <time>2024-05-19T10:09:03Z</time>
+      </trkpt>
+      <trkpt lat="47.581001474" lon="10.933681559">
+        <ele>1365.2</ele>
+        <time>2024-05-19T10:15:12Z</time>
+      </trkpt>
+      <trkpt lat="47.580150291" lon="10.935209412">
+        <ele>1317.1</ele>
+        <time>2024-05-19T10:21:35Z</time>
+      </trkpt>
+      <trkpt lat="47.579674618" lon="10.936978077">
+        <ele>1278.2</ele>
+        <time>2024-05-19T10:25:20Z</time>
+      </trkpt>
+      <trkpt lat="47.578769205" lon="10.939872265">
+        <ele>1229.7</ele>
+        <time>2024-05-19T10:29:51Z</time>
+      </trkpt>
+      <trkpt lat="47.577910898" lon="10.942869801">
+        <ele>1183.0</ele>
+        <time>2024-05-19T10:33:09Z</time>
+      </trkpt>
+      <trkpt lat="47.577660363" lon="10.949943122">
+        <ele>1113.8</ele>
+        <time>2024-05-19T10:39:31Z</time>
+      </trkpt>
+      <trkpt lat="47.575836230" lon="10.950597489">
+        <ele>1048.6</ele>
+        <time>2024-05-19T10:44:17Z</time>
+      </trkpt>
+      <trkpt lat="47.573798317" lon="10.953206196">
+        <ele>1013.9</ele>
+        <time>2024-05-19T10:49:51Z</time>
+      </trkpt>
+      <trkpt lat="47.571842480" lon="10.953680220">
+        <ele>968.8</ele>
+        <time>2024-05-19T10:57:08Z</time>
+      </trkpt>
+    </trkseg>
+  </trk>
+</gpx>

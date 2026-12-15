@@ -21,7 +21,7 @@ import { isIsoDate } from "../dates";
 //
 // import { outdooractive } from "./outdooractive";
 //
-// import { tourentipp } from "./tourentipp";
+import { tourentipp } from "./tourentipp";
 //
 import { opengraph } from "./opengraph";
 
@@ -34,7 +34,7 @@ export const IMPORTERS: readonly Importer[] = [
   //
   // outdooractive,
   //
-  // tourentipp,
+  tourentipp,
   //
   // Rueckfall fuer jede URL: immer zuletzt
   opengraph,
