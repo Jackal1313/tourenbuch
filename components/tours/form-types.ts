@@ -1,0 +1,51 @@
+import type { DifficultyScale } from "@/lib/types";
+
+export interface RouteDraft {
+  routeId: string | null;
+  name: string;
+  /** Standard-Schwierigkeit der Route (Katalog) bzw. beim Neuanlegen eingegeben. */
+  scale: DifficultyScale | null;
+  grade: string | null;
+}
+
+export interface PeakDraft {
+  key: string;
+  osmId: number | null;
+  name: string;
+  ele: number | null;
+  up: RouteDraft | null;
+  down: RouteDraft | null;
+  /** Abstieg ueber eine andere Route erfassen. */
+  showDown: boolean;
+}
+
+export interface DifficultyDraft {
+  key: string;
+  scale: DifficultyScale;
+  grade: string;
+}
+
+export interface TourFormInitial {
+  id: string | null;
+  title: string;
+  status: "planned" | "done" | "aborted";
+  date: string;
+  endDate: string;
+  startTime: string;
+  type: string;
+  distanceKm: string;
+  ascentM: string;
+  descentM: string;
+  duration: string;
+  maxAltM: string;
+  notes: string;
+  rating: number | null;
+  visibility: "private" | "groups" | "all_users";
+  difficulties: { scale: DifficultyScale; grade: string }[];
+  peaks: Omit<PeakDraft, "key">[];
+  hasTrack: boolean;
+  source: string;
+}
+
+let counter = 0;
+export const newKey = () => `k${Date.now().toString(36)}${(counter++).toString(36)}`;
