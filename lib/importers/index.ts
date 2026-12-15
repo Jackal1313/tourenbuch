@@ -13,7 +13,7 @@ import { safeFetchFn } from "./http";
 import { isIsoDate } from "../dates";
 
 // --- Site-Importer (alphabetisch, eine Zeile je Importer) ---
-// import { bergtourOnline } from "./bergtour-online";
+import { bergtourOnline } from "./bergtour-online";
 //
 // import { hoehenrausch } from "./hoehenrausch";
 //
@@ -26,7 +26,7 @@ import { isIsoDate } from "../dates";
 import { opengraph } from "./opengraph";
 
 export const IMPORTERS: readonly Importer[] = [
-  // bergtourOnline,
+  bergtourOnline,
   //
   // hoehenrausch,
   //
