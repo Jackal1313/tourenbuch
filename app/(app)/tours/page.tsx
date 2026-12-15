@@ -1,82 +1,119 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DownloadIcon, FileArchiveIcon, MountainIcon, PlusIcon, UploadIcon } from "lucide-react";
+import { LightbulbIcon, MountainIcon, PlusIcon, UsersIcon } from "lucide-react";
+import { ExportMenu } from "@/components/tours/export-menu";
+import { IdeaCard } from "@/components/tours/idea-card";
 import { TourCard } from "@/components/tours/tour-card";
 import { TourFiltersBar } from "@/components/tours/tour-filters";
 import { Button } from "@/components/ui/button";
-import { getFilterOptions, listVisibleTours } from "@/lib/db/repos/tours";
+import { todayBerlin } from "@/lib/dates";
+import { getFilterOptions, getTourTabCounts, listVisibleTours } from "@/lib/db/repos/tours";
 import { requireUser } from "@/lib/session";
-import { parseTourFilters, tourFiltersToSearchParams } from "@/lib/tour-filters";
+import { parseTourFilters, tourFiltersToSearchParams, type TourTab } from "@/lib/tour-filters";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Touren" };
 
+const TABS: { id: TourTab; label: string }[] = [
+  { id: "ideas", label: "Ideen" },
+  { id: "done", label: "Gemacht" },
+  { id: "shared", label: "Geteilt mit mir" },
+];
+
+const EMPTY: Record<TourTab, { icon: typeof MountainIcon; title: string; text: string; cta?: string }> = {
+  ideas: {
+    icon: LightbulbIcon,
+    title: "Noch keine Ideen.",
+    text: "Halte Tourenideen fest: per Link, GPX-Datei oder von Hand.",
+    cta: "Idee hinzufügen",
+  },
+  done: {
+    icon: MountainIcon,
+    title: "Noch keine gemachten Touren.",
+    text: "Übernimm Touren aus Strava, lade GPX-Dateien hoch oder trage sie von Hand ein.",
+    cta: "Tour hinzufügen",
+  },
+  shared: {
+    icon: UsersIcon,
+    title: "Noch nichts mit dir geteilt.",
+    text: "Hier erscheinen Touren anderer Nutzer, die sie mit dir teilen oder bei denen du als Begleitung eingetragen bist.",
+  },
+};
+
 export default async function ToursPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
-  const filters = parseTourFilters(await searchParams);
+  const parsed = parseTourFilters(await searchParams);
+  const counts = await getTourTabCounts(user.id);
+  // Standard: Gemacht; ohne gemachte Touren (aber mit Ideen oder ganz leer) die Ideen
+  const tab: TourTab = parsed.tab ?? (counts.done > 0 ? "done" : "ideas");
+  const filters = { ...parsed, tab, ...(tab === "done" ? {} : { aborted: undefined }) };
   const [tours, options] = await Promise.all([listVisibleTours(user.id, filters), getFilterOptions(user.id)]);
   const qs = tourFiltersToSearchParams(filters);
-  const csvHref = `/api/export/tours.csv${qs.size ? `?${qs}` : ""}`;
-  const zipHref = `/api/export/gpx.zip${qs.size ? `?${qs}` : ""}`;
-  const csvCommaHref = `/api/export/tours.csv?${new URLSearchParams([...qs, ["decimal", "comma"]])}`;
-  const filtered = qs.size > 0;
+  const filtered = [...qs.keys()].some((k) => k !== "tab");
+  const today = todayBerlin();
+  const empty = EMPTY[tab];
+  const EmptyIcon = empty.icon;
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold">Touren</h1>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild>
-            <Link href="/tours/new">
-              <PlusIcon aria-hidden /> Neue Tour
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/tours/import">
-              <UploadIcon aria-hidden /> Import
-            </Link>
-          </Button>
-        </div>
+        <Button asChild>
+          <Link href="/tours/add">
+            <PlusIcon aria-hidden /> Tour hinzufügen
+          </Link>
+        </Button>
       </div>
 
-      <TourFiltersBar filters={filters} years={options.years} people={options.people} currentUserId={user.id} />
+      <nav aria-label="Bereich" className="flex gap-1 border-b">
+        {TABS.map((t) => {
+          const active = t.id === tab;
+          return (
+            <Link
+              key={t.id}
+              href={`/tours?tab=${t.id}`}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+                active ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+              <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{counts[t.id]}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <TourFiltersBar key={tab} filters={filters} tab={tab} years={options.years} people={options.people} currentUserId={user.id} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <span aria-live="polite">
-          {tours.length} {tours.length === 1 ? "Tour" : "Touren"}
+          {tours.length} {tab === "ideas" ? (tours.length === 1 ? "Idee" : "Ideen") : tours.length === 1 ? "Tour" : "Touren"}
           {filtered ? " (gefiltert)" : ""}
         </span>
-        <span className="inline-flex flex-wrap items-center gap-1">
-          <Button asChild variant="ghost" size="sm">
-            <a href={csvHref} download>
-              <DownloadIcon aria-hidden /> CSV exportieren
-            </a>
-          </Button>
-          <Button asChild variant="ghost" size="sm" title="Alle angezeigten Touren mit Track als ZIP (höchstens 150)">
-            <a href={zipHref} download>
-              <FileArchiveIcon aria-hidden /> GPX (ZIP)
-            </a>
-          </Button>
-          <Button asChild variant="ghost" size="sm" title="Zahlen mit Dezimalkomma (Excel DE)">
-            <a href={csvCommaHref} download>
-              mit Dezimalkomma
-            </a>
-          </Button>
-        </span>
+        <ExportMenu query={qs.toString()} />
       </div>
 
       {tours.length === 0 ? (
         <div className="rounded-xl border border-dashed p-10 text-center">
-          <MountainIcon className="mx-auto size-8 text-muted-foreground" aria-hidden />
-          <p className="mt-3 font-medium">{filtered ? "Keine Touren zu diesen Filtern." : "Noch keine Touren."}</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {filtered ? "Filter anpassen oder zurücksetzen." : "Lege deine erste Tour an oder importiere eine GPX-Datei."}
-          </p>
-          {!filtered && (
+          <EmptyIcon className="mx-auto size-8 text-muted-foreground" aria-hidden />
+          <p className="mt-3 font-medium">{filtered ? "Keine Treffer zu diesen Filtern." : empty.title}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{filtered ? "Filter anpassen oder zurücksetzen." : empty.text}</p>
+          {!filtered && empty.cta && (
             <Button asChild className="mt-4">
-              <Link href="/tours/new">Erste Tour anlegen</Link>
+              <Link href="/tours/add">{empty.cta}</Link>
             </Button>
           )}
         </div>
+      ) : tab === "ideas" ? (
+        <ul className="grid gap-2">
+          {tours.map((t) => (
+            <li key={t.id}>
+              <IdeaCard tour={t} today={today} />
+            </li>
+          ))}
+        </ul>
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {tours.map((t) => (

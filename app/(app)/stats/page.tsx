@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpIcon, BookOpenIcon, ClockIcon, MountainIcon, RulerIcon, TrendingUpIcon } from "lucide-react";
+import { EvaluationTabs } from "@/components/stats/evaluation-tabs";
 import { StatsCharts } from "@/components/stats/stats-charts";
 import { HutBookCard } from "@/components/huts/hut-book-card";
-import { Button } from "@/components/ui/button";
 import { formatDateDE, formatDuration } from "@/lib/dates";
 import { getHutBook } from "@/lib/db/repos/huts";
 import { listOwnDoneToursForStats } from "@/lib/db/repos/stats";
@@ -42,14 +42,8 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold">Statistik</h1>
-        <Button asChild variant="outline">
-          <Link href="/peaks">
-            <BookOpenIcon aria-hidden /> Gipfelbuch
-          </Link>
-        </Button>
-      </div>
+      <h1 className="text-3xl font-semibold">Auswertung</h1>
+      <EvaluationTabs active="/stats" />
       <p className="text-sm text-muted-foreground">Gezählt werden deine eigenen Touren mit Status „Gemacht“.</p>
 
       {all.years.length > 0 && (

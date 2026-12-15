@@ -7,6 +7,7 @@ import { DifficultyBadge } from "@/components/tours/difficulty-badge";
 import { ChecklistCard } from "@/components/tours/checklist-card";
 import { HutSuggestionsCard } from "@/components/tours/hut-suggestions-card";
 import { PhotoGallery } from "@/components/tours/photo-gallery";
+import { MarkDoneDialog } from "@/components/tours/mark-done-dialog";
 import { StatusBadge } from "@/components/tours/status-badge";
 import { TourViewer } from "@/components/tours/tour-viewer";
 import { WeatherCard, weatherViewFromData, weatherViewFromRow, type WeatherView } from "@/components/tours/weather-card";
@@ -135,6 +136,7 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
               </a>
             </Button>
           )}
+          {isOwner && isIdea && <MarkDoneDialog tourId={tour.id} tourTitle={tour.title} today={todayBerlin()} defaultDate={tour.date} />}
           {canEdit && (
             <>
               <Button asChild variant="outline">
