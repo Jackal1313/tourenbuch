@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   canEditChecklist,
+  canEditHutOverride,
+  canEditHutVisit,
+  canLinkVisitToTour,
+  canReadHutVisit,
   canEditCustomHut,
   canEditTour,
   canEditWishlistItem,
@@ -131,5 +135,42 @@ describe("Planung (Phase 4)", () => {
     expect(canEditWishlistItem(A, { userId: A })).toBe(true);
     expect(canEditWishlistItem(B, { userId: A })).toBe(false);
     expect(canEditWishlistItem(null, { userId: A })).toBe(false);
+  });
+});
+
+describe("Huettenbesuche", () => {
+  const visit = { userId: B, tourId: null as string | null };
+
+  it("privat: nur der Besitzer liest, auch ohne Tour", () => {
+    expect(canReadHutVisit(B, visit, undefined)).toBe(true);
+    expect(canReadHutVisit(A, visit, undefined)).toBe(false);
+    expect(canReadHutVisit(A, visit, true)).toBe(false); // ohne Tour-Bindung hilft eine "lesbare Tour" nicht
+    expect(canReadHutVisit(null, visit, true)).toBe(false);
+  });
+
+  it("an Tour gebunden: lesbar nur, wenn die Tour fuer den Betrachter lesbar ist", () => {
+    const linked = { userId: B, tourId: "tour-1" };
+    expect(canReadHutVisit(A, linked, true)).toBe(true);
+    expect(canReadHutVisit(A, linked, false)).toBe(false);
+    expect(canReadHutVisit(C, linked, undefined)).toBe(false);
+    // gekoppelt an canReadTour: Gruppenfreigabe wirkt, private Tour nicht
+    const shared = canReadTour(A, { ownerId: B, visibility: "groups", participantIds: [], sharedGroupIds: ["g1"] }, ["g1"]);
+    const priv = canReadTour(A, { ownerId: B, visibility: "private", participantIds: [], sharedGroupIds: [] }, ["g1"]);
+    expect(canReadHutVisit(A, linked, shared)).toBe(true);
+    expect(canReadHutVisit(A, linked, priv)).toBe(false);
+  });
+
+  it("aendern/loeschen nur der Besitzer", () => {
+    expect(canEditHutVisit(B, visit)).toBe(true);
+    expect(canEditHutVisit(A, visit)).toBe(false);
+    expect(canEditHutVisit(null, visit)).toBe(false);
+  });
+
+  it("Tour verknuepfen nur mit lesbarer Tour; Korrekturen fuer jeden angemeldeten Nutzer", () => {
+    expect(canLinkVisitToTour(A, true)).toBe(true);
+    expect(canLinkVisitToTour(A, false)).toBe(false);
+    expect(canLinkVisitToTour(null, true)).toBe(false);
+    expect(canEditHutOverride(A)).toBe(true);
+    expect(canEditHutOverride(null)).toBe(false);
   });
 });

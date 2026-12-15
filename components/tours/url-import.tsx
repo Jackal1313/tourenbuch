@@ -176,7 +176,7 @@ export function UrlImport({ groups = [] }: { groups?: { id: string; name: string
           <TourForm
             key={result.nonce}
             initial={importedToFormInitial(t, result.peaks)}
-            importSource={{ sourceUrl: t.sourceUrl, gpx: t.gpx }}
+            importSource={{ sourceUrl: t.sourceUrl, gpx: t.gpx, huts: result.huts }}
             groups={groups}
           />
         </>

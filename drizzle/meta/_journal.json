@@ -36,6 +36,13 @@
       "when": 1797338258859,
       "tag": "0004_strava_phase5",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797339467335,
+      "tag": "0005_huts_phase5b",
+      "breakpoints": true
     }
   ]
 }

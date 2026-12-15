@@ -3,6 +3,7 @@
  * Speichert nichts; die endgueltige Verarbeitung passiert beim Speichern der Tour (Server Action).
  */
 import { NextResponse } from "next/server";
+import { customHutViewsNearTrack } from "@/lib/db/repos/huts";
 import { getCurrentUser } from "@/lib/session";
 import { berlinDate, berlinTime } from "@/lib/dates";
 import { MAX_TRACK_BYTES } from "@/lib/tour-form";
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
   if (file.size > MAX_TRACK_BYTES) return NextResponse.json({ error: "Die Datei ist größer als 15 MB." }, { status: 413 });
   try {
     const t = await processTrackFile(file.name, await file.arrayBuffer());
+    const customHuts = await customHutViewsNearTrack(t.track.map(([lon, lat]) => ({ lat, lon })));
     const started = t.startedAtMs ? new Date(t.startedAtMs) : null;
     return NextResponse.json({
       title: t.title,
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
       durationS: t.durationS,
       maxAltM: t.maxAltM,
       peaks: t.suggestedPeaks.map((p) => ({ osmId: p.id, name: p.nameDe ?? p.name, ele: p.ele })),
-      huts: t.suggestedHuts.map((h) => ({ ref: h.ref, name: h.name, ele: h.ele })),
+      huts: [...t.suggestedHuts, ...customHuts].map((h) => ({ ref: h.ref, name: h.name, ele: h.ele })),
       pointCount: t.track.length,
     });
   } catch (e) {

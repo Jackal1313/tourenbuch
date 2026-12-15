@@ -6,7 +6,8 @@
 import { z } from "zod";
 import { isIsoDate, parseDuration } from "./dates";
 import { isValidGrade } from "./difficulty";
-import { DIFFICULTY_SCALES, TOUR_STATUSES, TOUR_TYPES, TOUR_VISIBILITIES } from "./types";
+import { MAX_NIGHTS } from "./hut-visits";
+import { DIFFICULTY_SCALES, HUT_STAY_KINDS, TOUR_STATUSES, TOUR_TYPES, TOUR_VISIBILITIES, isHutRef } from "./types";
 
 export const MAX_TRACK_BYTES = 15 * 1024 * 1024;
 
@@ -56,6 +57,18 @@ export const peakInputSchema = z.object({
   down: peakRouteSchema.nullish(),
 });
 
+/** Huette einer Tour; `createVisit` = Besuch im Huettenbuch eintragen (im Formular bestaetigt). */
+export const hutInputSchema = z.object({
+  ref: z.string().refine(isHutRef, "Ungültige Hütte."),
+  kind: z.enum(HUT_STAY_KINDS),
+  date: z
+    .string()
+    .refine(isIsoDate, "Ungültiges Datum.")
+    .nullish(),
+  nights: z.number().int().min(0).max(MAX_NIGHTS).nullish(),
+  createVisit: z.boolean().default(false),
+});
+
 export const tourFormSchema = z
   .object({
     title: z.string().trim().min(1, "Bitte einen Titel eingeben.").max(200),
@@ -82,6 +95,7 @@ export const tourFormSchema = z
     shareGroupIds: z.array(z.uuid()).max(50).default([]),
     difficulties: z.array(difficultySchema).max(10).default([]),
     peaks: z.array(peakInputSchema).max(30).default([]),
+    huts: z.array(hutInputSchema).max(40).default([]),
   })
   .superRefine((v, ctx) => {
     if (v.endDate && !v.date) ctx.addIssue({ code: "custom", path: ["date"], message: "Für ein Enddatum wird ein Startdatum benötigt." });
@@ -112,6 +126,7 @@ export interface TourInput {
   shareGroupIds: string[];
   difficulties: z.infer<typeof difficultySchema>[];
   peaks: z.infer<typeof peakInputSchema>[];
+  huts: z.infer<typeof hutInputSchema>[];
 }
 
 export function toTourInput(v: TourFormValues): TourInput {
@@ -133,6 +148,7 @@ export function toTourInput(v: TourFormValues): TourInput {
     shareGroupIds: [...new Set(v.shareGroupIds)],
     difficulties: v.difficulties,
     peaks: v.peaks,
+    huts: v.huts,
   };
 }
 
@@ -184,6 +200,7 @@ export function parseTourFormData(formData: FormData): ParseResult {
   raw.shareGroupIds = formData.getAll("shareGroupIds").filter((v): v is string => typeof v === "string" && v !== "");
   raw.difficulties = jsonField(formData, "difficulties");
   raw.peaks = jsonField(formData, "peaks");
+  raw.huts = jsonField(formData, "huts");
   const parsed = tourFormSchema.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors = fieldErrorsFromZod(parsed.error);

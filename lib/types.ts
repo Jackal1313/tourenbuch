@@ -122,10 +122,10 @@ export type WeatherSymbol = (typeof WEATHER_SYMBOLS)[number];
 
 /**
  * Stabile Huetten-Referenz ueber alle Quellen:
- * `hutres:<id>` (Hutres-Katalog), `osm:<id>` (OSM-Ergaenzung), `custom:<uuid>` (`huts_custom`).
+ * `hutres:<id>` (Hutres-Katalog), `osm:<n|w><id>` (OSM-Ergaenzung, z. B. `osm:n123`), `custom:<uuid>` (`huts_custom`).
  */
-export type HutRef = `hutres:${number}` | `osm:${number}` | `custom:${string}`;
-export const HUT_REF_PATTERN = /^(hutres:\d+|osm:\d+|custom:[0-9a-f-]{36})$/;
+export type HutRef = `hutres:${number}` | `osm:${string}` | `custom:${string}`;
+export const HUT_REF_PATTERN = /^(hutres:\d+|osm:[nw]\d+|custom:[0-9a-f-]{36})$/;
 
 export function isHutRef(value: string): value is HutRef {
   return HUT_REF_PATTERN.test(value);

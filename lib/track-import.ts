@@ -6,7 +6,8 @@
 import "server-only";
 import { gunzipSync, gzipSync, strFromU8 } from "fflate";
 import { computeStats, elevationProfile, parseTrackFile, simplifyTrack, toGpx, type ParsedTrack } from "./gpx";
-import { findHutsNearTrack, type OsmHut } from "./huts-osm";
+import type { CatalogHut } from "./hut-utils";
+import { findCatalogHutsNearTrack } from "./huts";
 import { findPeaksNearTrack, type Peak } from "./peaks";
 import { MAX_TRACK_BYTES } from "./tour-form";
 import type { ElevationProfile, LngLat } from "./types";
@@ -38,7 +39,8 @@ export interface ProcessedTrack {
   /** Anteil (0..1) der Strecke bis zum hoechsten Punkt (fuer die Gipfelzeit). */
   highestFraction: number | null;
   suggestedPeaks: Peak[];
-  suggestedHuts: OsmHut[];
+  /** Huetten des Katalogs (Hutres + OSM) <= 100 m am Track. */
+  suggestedHuts: CatalogHut[];
   /** GPX-Text (Original bzw. aus FIT erzeugt), gzip-komprimiert. */
   gpxGz: Uint8Array;
 }
@@ -107,7 +109,7 @@ export function processParsedTrack(parsed: ParsedTrack, gpxText: string): Proces
     highest: stats.highestPoint ?? null,
     highestFraction,
     suggestedPeaks: findPeaksNearTrack(points),
-    suggestedHuts: findHutsNearTrack(points),
+    suggestedHuts: findCatalogHutsNearTrack(points),
     gpxGz: gzipSync(new TextEncoder().encode(gpxText), { level: 6 }),
   };
 }

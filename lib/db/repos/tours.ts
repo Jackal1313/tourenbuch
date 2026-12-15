@@ -22,6 +22,7 @@ import {
   users,
 } from "../schema";
 import { resolveRoute, type RouteInput } from "./routes";
+import { syncTourHuts, type TourHutWrite } from "./tour-huts";
 
 export type { TourFilters };
 export type TourRow = typeof tours.$inferSelect;
@@ -312,6 +313,11 @@ export interface TourWrite {
    * unveraendert lassen. Gefiltert auf Gruppen, in denen der Besitzer Mitglied ist.
    */
   shareGroupIds?: string[];
+  /**
+   * Huetten der Tour samt bestaetigten Besuchen (`lib/db/repos/tour-huts.ts`). `undefined` = Huetten
+   * und Besuche unveraendert lassen.
+   */
+  huts?: TourHutWrite[];
 }
 
 /** Zeilen fuer `tour_peaks`: Gipfel mit gleicher `sortOrder` gehoeren zusammen (Aufstieg/Abstieg). */
@@ -387,6 +393,10 @@ export async function saveTourWithRelations(
       });
     }
     if (rows.length) await tx.insert(tourPeaks).values(rows);
+
+    if (data.huts !== undefined) {
+      await syncTourHuts(tx, userId, row.id, { type: row.type, date: row.date }, data.huts);
+    }
 
     if (data.shareGroupIds !== undefined) {
       const memberOf = await tx.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId));
