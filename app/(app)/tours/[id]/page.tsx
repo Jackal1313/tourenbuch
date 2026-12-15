@@ -1,25 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowDownIcon, ArrowUpIcon, CalendarPlusIcon, ClockIcon, DownloadIcon, HouseIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CalendarPlusIcon, ClockIcon, DownloadIcon, HouseIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon, TriangleAlertIcon } from "lucide-react";
 import { DeleteTourButton } from "@/components/tours/delete-tour-button";
 import { DifficultyBadge } from "@/components/tours/difficulty-badge";
 import { ChecklistCard } from "@/components/planning/checklist-card";
 import { MarkDoneDialog } from "@/components/planning/mark-done-dialog";
 import { ParticipantsCard } from "@/components/planning/participants-card";
 import { PlanCompareCard } from "@/components/planning/plan-compare-card";
+import { HutSuggestionsCard } from "@/components/tours/hut-suggestions-card";
 import { PhotoGallery } from "@/components/tours/photo-gallery";
 import { StatusBadge } from "@/components/tours/status-badge";
 import { TourViewer } from "@/components/tours/tour-viewer";
 import { WeatherCard, weatherViewFromData, weatherViewFromRow, type WeatherView } from "@/components/tours/weather-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { berlinTime, formatDateDE, formatDuration, todayBerlin } from "@/lib/dates";
+import { berlinDate as berlinDateOf, berlinTime, formatDateDE, formatDuration, todayBerlin } from "@/lib/dates";
 import { formatDurationInput, kmInput } from "@/lib/plan-inputs";
 import { listChecklist, canUserEditChecklist } from "@/lib/db/repos/checklist";
 import { listInvitableUsers, listParticipants } from "@/lib/db/repos/participants";
 import { listTourPhotos } from "@/lib/db/repos/photos";
-import { listTourHuts } from "@/lib/db/repos/tour-huts";
+import { getInboxForTour } from "@/lib/db/repos/strava";
+import { getHutSuggestions, listTourHuts } from "@/lib/db/repos/tour-huts";
 import { getTourDetail, getTourShareGroups } from "@/lib/db/repos/tours";
 import { getWeather } from "@/lib/db/repos/weather";
 import { SCALES } from "@/lib/difficulty";
@@ -57,7 +59,7 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
   const { tour, peaks, difficulties, canEdit, isOwner, ownerName } = detail;
 
   const location = pickWeatherLocation(tour, peaks, (osmId) => getPeakById(osmId));
-  const [stored, participants, invitable, checklist, checklistAccess, shareGroups, tourHuts, photos] = await Promise.all([
+  const [stored, participants, invitable, checklist, checklistAccess, shareGroups, tourHuts, photos, hutSuggestions, stravaInbox] = await Promise.all([
     getWeather(tour.id),
     listParticipants(user.id, tour.id),
     listInvitableUsers(user.id, tour.id),
@@ -66,6 +68,8 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
     getTourShareGroups(user.id, tour.id),
     listTourHuts(user.id, tour.id),
     listTourPhotos(user.id, tour.id),
+    isOwner ? getHutSuggestions(user.id, tour.id) : Promise.resolve(null),
+    isOwner && tour.source === "strava" ? getInboxForTour(user.id, tour.id) : Promise.resolve(null),
   ]);
   const isPlanned = tour.status === "planned";
 
@@ -171,6 +175,17 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
         </div>
       </div>
 
+      {stravaInbox && (stravaInbox.remoteDeletedAt || stravaInbox.remoteUpdatedAt) && (
+        <div role="status" className="flex items-start gap-2 rounded-lg border border-alpenglow/50 bg-alpenglow/5 p-3 text-sm">
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-alpenglow" aria-hidden />
+          <p>
+            {stravaInbox.remoteDeletedAt
+              ? `In Strava gelöscht (${formatDateDE(berlinDateOf(stravaInbox.remoteDeletedAt))}). Diese Tour bleibt unverändert im Tourenbuch erhalten.`
+              : `In Strava geändert (${formatDateDE(berlinDateOf(stravaInbox.remoteUpdatedAt!))}). Diese Tour bleibt unverändert; Änderungen aus Strava werden nicht übernommen.`}
+          </p>
+        </div>
+      )}
+
       {tour.track && tour.track.length >= 2 && <TourViewer track={tour.track} profile={profilePoints} />}
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -229,6 +244,8 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
           </CardContent>
         </Card>
       )}
+
+      {hutSuggestions && <HutSuggestionsCard tourId={tour.id} data={hutSuggestions} />}
 
       {tourHuts.length > 0 && (
         <Card>

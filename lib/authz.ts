@@ -86,6 +86,8 @@ export function canRespondToParticipation(userId: string | null | undefined, par
 export const canManageParticipants = canEditTour;
 /** Plan -> "gemacht" markieren: nur Besitzer. */
 export const canMarkTourDone = canEditTour;
+/** Huettenvorschlaege am Track und Besuchsbestaetigung (legen tour_huts/Besuche an): nur Besitzer. */
+export const canManageHutSuggestions = canEditTour;
 
 export interface TourCollabInfo {
   ownerId: string;

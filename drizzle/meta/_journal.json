@@ -43,6 +43,13 @@
       "when": 1797339467335,
       "tag": "0005_huts_phase5b",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797344226149,
+      "tag": "0006_hut_suggestions",
+      "breakpoints": true
     }
   ]
 }

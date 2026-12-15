@@ -5,13 +5,15 @@
  */
 import "server-only";
 import { and, asc, eq } from "drizzle-orm";
-import { tourReadableBy } from "../../authz";
+import { tourOwnedBy, tourReadableBy } from "../../authz";
+import { isIsoDate } from "../../dates";
+import { hutSuggestionMode, type HutSuggestionMode } from "../../hut-suggestions";
 import { suggestSeason } from "../../hut-utils";
 import { getCatalogHut } from "../../huts";
-import type { HutRef, HutStayKind } from "../../types";
+import { HUT_STAY_KINDS, type HutRef, type HutStayKind } from "../../types";
 import { db } from "../index";
 import { hutVisits, tourHuts, tours } from "../schema";
-import { resolveHutNames } from "./huts";
+import { resolveHutNames, suggestHutViewsNearTrack } from "./huts";
 
 type Tx = Pick<typeof db, "select" | "insert" | "update" | "delete">;
 
@@ -144,4 +146,172 @@ export async function listTourHutDrafts(userId: string, tourId: string): Promise
     if (v) used.add(v.id);
     return { ...i, date: v?.date ?? null, nights: v ? v.nights : i.kind === "overnight" ? 1 : 0, createVisit: Boolean(v) };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Huettenvorschlaege auf der Tourdetailseite (nur Besitzer)
+// ---------------------------------------------------------------------------
+
+export interface HutSuggestionItem {
+  ref: HutRef;
+  name: string;
+  ele: number | null;
+  /** Nur Modus "confirm": Art laut `tour_huts`. */
+  kind?: HutStayKind;
+}
+
+export interface HutSuggestionData {
+  mode: HutSuggestionMode;
+  /** Tourdatum als Standard fuer das Besuchsdatum (ISO) oder "". */
+  tourDate: string;
+  status: "planned" | "done" | "aborted";
+  items: HutSuggestionItem[];
+}
+
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+
+async function loadOwnTour(userId: string, tourId: string) {
+  if (!UUID_RE.test(tourId)) return null;
+  const [t] = await db
+    .select()
+    .from(tours)
+    .where(and(eq(tours.id, tourId), tourOwnedBy(userId)))
+    .limit(1);
+  return t ?? null;
+}
+
+type OwnTour = NonNullable<Awaited<ReturnType<typeof loadOwnTour>>>;
+
+async function computeSuggestions(userId: string, t: OwnTour, tx: Pick<typeof db, "select"> = db): Promise<HutSuggestionData | null> {
+  const [rows, visits] = await Promise.all([
+    tx.select({ hutRef: tourHuts.hutRef, kind: tourHuts.kind }).from(tourHuts).where(eq(tourHuts.tourId, t.id)).orderBy(asc(tourHuts.sortOrder)),
+    tx.select({ hutRef: hutVisits.hutRef }).from(hutVisits).where(and(eq(hutVisits.tourId, t.id), eq(hutVisits.userId, userId))),
+  ]);
+  const visited = new Set(visits.map((v) => v.hutRef));
+  const pending = rows.filter((r) => !visited.has(r.hutRef));
+  const mode = hutSuggestionMode({
+    userId,
+    ownerId: t.ownerId,
+    status: t.status,
+    hasTrack: Boolean(t.track && t.track.length >= 2),
+    hutCount: rows.length,
+    unvisitedCount: pending.length,
+    dismissed: t.hutSuggestionsDismissed,
+  });
+  if (!mode) return null;
+  const base = { mode, tourDate: t.date ?? "", status: t.status };
+  if (mode === "track") {
+    // Aus dem gespeicherten (vereinfachten) Track berechnet, kein Neuimport.
+    const points = t.track!.map(([lon, lat]) => ({ lat, lon }));
+    const views = await suggestHutViewsNearTrack(points, 100);
+    const seen = new Set<string>();
+    const items = views
+      .filter((v) => (seen.has(v.ref) ? false : (seen.add(v.ref), true)))
+      .map((v) => ({ ref: v.ref, name: v.name, ele: v.ele }));
+    return items.length ? { ...base, items } : null;
+  }
+  const names = await resolveHutNames(pending.map((r) => r.hutRef));
+  return {
+    ...base,
+    items: pending.map((r) => ({ ref: r.hutRef, name: names.get(r.hutRef) ?? r.hutRef, ele: getCatalogHut(r.hutRef)?.ele ?? null, kind: r.kind })),
+  };
+}
+
+/** Vorschlagskarte fuer die Detailseite; null, wenn nichts vorzuschlagen ist oder `userId` nicht Besitzer ist. */
+export async function getHutSuggestions(userId: string, tourId: string): Promise<HutSuggestionData | null> {
+  const t = await loadOwnTour(userId, tourId);
+  return t ? computeSuggestions(userId, t) : null;
+}
+
+export interface HutPick {
+  ref: string;
+  kind: HutStayKind;
+  /** ISO-Datum; leer/ungueltig = Tourdatum. */
+  date: string | null;
+}
+
+export type HutSuggestionResult =
+  | { ok: true; huts: number; visits: number }
+  | { ok: false; error: "not_found" | "not_available" | "nothing_selected" | "invalid" };
+
+const MAX_PICKS = 40;
+
+function cleanDate(d: string | null | undefined): string | null {
+  return d && isIsoDate(d) ? d : null;
+}
+
+/**
+ * Track-Vorschlaege uebernehmen: nur Huetten, die jetzt tatsaechlich vorgeschlagen werden, werden
+ * als `tour_huts` angelegt; bei gemachten Touren zusaetzlich je ein Besuch (Datum Standard Tourdatum).
+ */
+export async function acceptTrackHutSuggestions(userId: string, tourId: string, picks: readonly HutPick[]): Promise<HutSuggestionResult> {
+  const t = await loadOwnTour(userId, tourId);
+  if (!t) return { ok: false, error: "not_found" };
+  if (picks.length === 0) return { ok: false, error: "nothing_selected" };
+  if (picks.length > MAX_PICKS || picks.some((p) => !HUT_STAY_KINDS.includes(p.kind))) return { ok: false, error: "invalid" };
+  return db.transaction(async (tx) => {
+    const [cur] = await tx.select().from(tours).where(eq(tours.id, tourId)).for("update").limit(1);
+    if (!cur || cur.ownerId !== userId) return { ok: false, error: "not_found" } as const;
+    const data = await computeSuggestions(userId, cur, tx);
+    if (!data || data.mode !== "track") return { ok: false, error: "not_available" } as const;
+    const allowed = new Set<string>(data.items.map((i) => i.ref));
+    const picked = picks.filter((p) => allowed.has(p.ref));
+    if (picked.length !== picks.length) return { ok: false, error: "invalid" } as const;
+    const createVisit = cur.status !== "planned";
+    const writes: TourHutWrite[] = picked.map((p) => ({
+      hutRef: p.ref as HutRef,
+      kind: p.kind,
+      date: cleanDate(p.date) ?? cur.date,
+      nights: visitNights(p.kind, null),
+      createVisit,
+    }));
+    await syncTourHuts(tx, userId, tourId, { type: cur.type, date: cur.date }, writes);
+    return { ok: true, huts: writes.length, visits: createVisit ? writes.length : 0 } as const;
+  });
+}
+
+/** Besuche fuer Huetten der Tour bestaetigen, die noch keinen eigenen Besuch haben (nur gemachte Touren). */
+export async function confirmTourHutVisits(userId: string, tourId: string, picks: readonly { ref: string; date: string | null }[]): Promise<HutSuggestionResult> {
+  const t = await loadOwnTour(userId, tourId);
+  if (!t) return { ok: false, error: "not_found" };
+  if (picks.length === 0) return { ok: false, error: "nothing_selected" };
+  if (picks.length > MAX_PICKS) return { ok: false, error: "invalid" };
+  return db.transaction(async (tx) => {
+    const [cur] = await tx.select().from(tours).where(eq(tours.id, tourId)).for("update").limit(1);
+    if (!cur || cur.ownerId !== userId) return { ok: false, error: "not_found" } as const;
+    const data = await computeSuggestions(userId, cur, tx);
+    if (!data || data.mode !== "confirm") return { ok: false, error: "not_available" } as const;
+    const kinds = new Map(data.items.map((i) => [i.ref as string, i.kind!]));
+    const seen = new Set<string>();
+    let visits = 0;
+    for (const p of picks) {
+      const kind = kinds.get(p.ref);
+      if (!kind) return { ok: false, error: "invalid" } as const;
+      if (seen.has(p.ref)) continue;
+      seen.add(p.ref);
+      const date = cleanDate(p.date) ?? cur.date;
+      await tx.insert(hutVisits).values({
+        userId,
+        hutRef: p.ref as HutRef,
+        tourId,
+        date,
+        kind,
+        nights: visitNights(kind, null),
+        season: suggestSeason(date, cur.type),
+      });
+      visits++;
+    }
+    return { ok: true, huts: 0, visits } as const;
+  });
+}
+
+/** "Keine davon": Vorschlaege dauerhaft ausblenden. */
+export async function dismissHutSuggestions(userId: string, tourId: string): Promise<boolean> {
+  if (!UUID_RE.test(tourId)) return false;
+  const rows = await db
+    .update(tours)
+    .set({ hutSuggestionsDismissed: true })
+    .where(and(eq(tours.id, tourId), tourOwnedBy(userId)))
+    .returning({ id: tours.id });
+  return rows.length > 0;
 }

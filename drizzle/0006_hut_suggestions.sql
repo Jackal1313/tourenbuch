@@ -1,0 +1,1 @@
+ALTER TABLE "tours" ADD COLUMN "hut_suggestions_dismissed" boolean DEFAULT false NOT NULL;

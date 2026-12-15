@@ -68,6 +68,8 @@ export const tours = pgTable(
     visibility: tourVisibilityEnum("visibility").notNull().default("private"),
     /** Plan-Werte, eingefroren beim Markieren als "gemacht" (Plan vs. Ist). */
     plan: jsonb("plan").$type<PlanSnapshot>(),
+    /** Nutzer hat die Huettenvorschlaege am Track abgelehnt ("Keine davon"); Vorschlagskarte bleibt dauerhaft aus. */
+    hutSuggestionsDismissed: boolean("hut_suggestions_dismissed").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()

@@ -309,3 +309,17 @@ export async function clearRemoteFlags(userId: string, ids: readonly unknown[]):
     .returning({ id: stravaInbox.id });
   return rows.length;
 }
+
+/** Inbox-Zeile, aus der eine Tour importiert wurde (fuer den Hinweis "in Strava geaendert/geloescht"); nur eigene Zeilen. */
+export async function getInboxForTour(
+  userId: string,
+  tourId: string,
+): Promise<Pick<StravaInboxRow, "remoteUpdatedAt" | "remoteDeletedAt"> | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(tourId)) return null;
+  const [row] = await db
+    .select({ remoteUpdatedAt: stravaInbox.remoteUpdatedAt, remoteDeletedAt: stravaInbox.remoteDeletedAt })
+    .from(stravaInbox)
+    .where(and(stravaInboxOwnedBy(userId), eq(stravaInbox.tourId, tourId)))
+    .limit(1);
+  return row ?? null;
+}
