@@ -15,7 +15,7 @@ import { importedToFormInitial } from "@/lib/importers/to-form";
 import { TourForm } from "./tour-form";
 
 /** Importierter Tour-Link: Adresse eingeben, Vorschau lesen, vorausgefuelltes Tourformular pruefen und speichern. */
-export function UrlImport() {
+export function UrlImport({ kind = "idea", large = false }: { kind?: "idea" | "done"; large?: boolean } = {}) {
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,15 +61,16 @@ export function UrlImport() {
             placeholder="https://www.komoot.com/tour/…"
             autoComplete="off"
             aria-invalid={Boolean(error) || undefined}
+            className={large ? "h-12 text-base" : undefined}
           />
-          <Button type="submit" disabled={loading || !url.trim()}>
+          <Button type="submit" size={large ? "lg" : undefined} disabled={loading || !url.trim()}>
             {loading ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <LinkIcon aria-hidden />}
             {loading ? "Lese Seite …" : "Übernehmen"}
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Öffentliche Tourenseiten (alpenvereinaktiv, Outdooractive, komoot u. a.). Unbekannte Seiten liefern Titel, Bild und Beschreibung.
-        </p>
+        {!large && (
+          <p className="text-xs text-muted-foreground">Öffentliche Tourenseiten. Unbekannte Seiten liefern nur Titel, Bild und Link.</p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -175,7 +176,7 @@ export function UrlImport() {
           </Card>
           <TourForm
             key={result.nonce}
-            initial={importedToFormInitial(t, result.peaks)}
+            initial={importedToFormInitial(t, result.peaks, undefined, kind)}
             importSource={{ sourceUrl: t.sourceUrl, gpx: t.gpx, huts: result.huts }}
           />
         </>

@@ -5,13 +5,14 @@ import { getRoutes } from "./db/repos/routes";
 import { listTourHutDrafts } from "./db/repos/tour-huts";
 import type { TourDetail } from "./db/repos/tours";
 
-export function emptyTourFormInitial(): TourFormInitial {
+/** Leeres Formular; Idee: ohne Datum, Gemacht: Datum heute. */
+export function emptyTourFormInitial(status: TourFormInitial["status"] = "done"): TourFormInitial {
   return {
     id: null,
     title: "",
-    status: "done",
+    status,
     aborted: false,
-    date: todayBerlin(),
+    date: status === "done" ? todayBerlin() : "",
     endDate: "",
     startTime: "",
     type: "mountain_hike",
