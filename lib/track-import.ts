@@ -5,7 +5,7 @@
  */
 import "server-only";
 import { gunzipSync, gzipSync, strFromU8 } from "fflate";
-import { computeStats, elevationProfile, parseTrackFile, simplifyTrack, toGpx } from "./gpx";
+import { computeStats, elevationProfile, parseTrackFile, simplifyTrack, toGpx, type ParsedTrack } from "./gpx";
 import { findHutsNearTrack, type OsmHut } from "./huts-osm";
 import { findPeaksNearTrack, type Peak } from "./peaks";
 import { MAX_TRACK_BYTES } from "./tour-form";
@@ -53,6 +53,28 @@ export async function processTrackFile(name: string, data: ArrayBuffer): Promise
   } catch (e) {
     throw new TrackImportError((e as Error).message || "Die Datei konnte nicht gelesen werden.");
   }
+  // Original als GPX ablegen: GPX bleibt unveraendert, FIT wird nach GPX umgewandelt.
+  const lower = name.toLowerCase().replace(/\.gz$/, "");
+  let gpxText: string;
+  if (lower.endsWith(".gpx")) {
+    let bytes = new Uint8Array(data);
+    if (name.toLowerCase().endsWith(".gz")) bytes = gunzipSync(bytes);
+    gpxText = strFromU8(bytes);
+  } else {
+    gpxText = toGpx(
+      parsed.points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon)),
+      { name: parsed.name },
+    );
+  }
+
+  return processParsedTrack(parsed, gpxText);
+}
+
+/**
+ * Gemeinsame Verarbeitung bereits gelesener Trackpunkte (Datei-Upload, Strava-Streams):
+ * Kennzahlen, vereinfachter Track, Profil, Gipfel-/Huettenvorschlaege, gzip-GPX.
+ */
+export function processParsedTrack(parsed: ParsedTrack, gpxText: string): ProcessedTrack {
   const points = parsed.points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
   if (points.length < 2) throw new TrackImportError("Die Datei enthält keinen Track mit mindestens zwei Punkten.");
 
@@ -68,17 +90,6 @@ export async function processTrackFile(name: string, data: ArrayBuffer): Promise
     let best = profile.points[0]!;
     for (const p of profile.points) if (p[1] > best[1]) best = p;
     highestFraction = total > 0 ? best[0] / total : null;
-  }
-
-  // Original als GPX ablegen: GPX bleibt unveraendert, FIT wird nach GPX umgewandelt.
-  const lower = name.toLowerCase().replace(/\.gz$/, "");
-  let gpxText: string;
-  if (lower.endsWith(".gpx")) {
-    let bytes = new Uint8Array(data);
-    if (name.toLowerCase().endsWith(".gz")) bytes = gunzipSync(bytes);
-    gpxText = strFromU8(bytes);
-  } else {
-    gpxText = toGpx(points, { name: parsed.name });
   }
 
   const start = stats.startPoint ?? { lat: points[0]!.lat, lon: points[0]!.lon };

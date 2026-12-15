@@ -20,9 +20,11 @@
  * Gruppen: sichtbar nur fuer Mitglieder, verwalten/loeschen nur der Gruppen-Owner (Admins haben
  * KEINEN Sonderzugriff), verlassen darf jedes Mitglied ausser dem Owner.
  * Wunschliste: nur eigene Eintraege.
+ * Strava: Verbindung und Eingang (`strava_inbox`) sieht und aendert nur der eigene Nutzer
+ * (auch Admins nicht); importierte Touren gehoeren dem Besitzer der Eingangszeile.
  */
 import { sql, type SQL } from "drizzle-orm";
-import { groupMembers, tourParticipants, tours, tourShares } from "./db/schema";
+import { groupMembers, stravaInbox, tourParticipants, tours, tourShares } from "./db/schema";
 import type { GroupRole, ParticipantStatus, TourVisibility } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -179,6 +181,20 @@ export function canEditCustomHut(
 ): boolean {
   if (!user) return false;
   return Boolean(user.isAdmin) || hut.createdBy === user.id;
+}
+
+// ---------------------------------------------------------------------------
+// Strava
+// ---------------------------------------------------------------------------
+
+/** Strava-Eingangszeile sehen/uebernehmen/ignorieren: nur der eigene Nutzer. */
+export function canAccessStravaInboxItem(userId: string | null | undefined, item: { userId: string }): boolean {
+  return Boolean(userId) && item.userId === userId;
+}
+
+/** WHERE-Bedingung "Eingangszeile gehoert userId" (Tabelle `strava_inbox`). */
+export function stravaInboxOwnedBy(userId: string): SQL {
+  return sql`${stravaInbox.userId} = ${userId}`;
 }
 
 // ---------------------------------------------------------------------------
