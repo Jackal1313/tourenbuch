@@ -1,0 +1,13 @@
+/** Fehler beim URL-Import; `message` ist deutsch und darf dem Nutzer gezeigt werden. */
+export type ImportErrorCode = "invalid_url" | "blocked" | "unreachable" | "http_error" | "too_large" | "unsupported" | "parse_failed";
+
+export class ImportError extends Error {
+  constructor(
+    public readonly code: ImportErrorCode,
+    message: string,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
+    this.name = "ImportError";
+  }
+}

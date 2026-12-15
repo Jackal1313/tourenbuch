@@ -1,0 +1,83 @@
+# URL-Importer
+
+Ablauf: `POST /api/import/url { url }` -> `importFromUrl()` -> passender `Importer` (Registry `index.ts`) -> `ImportedTour` -> Vorschau + vorausgefülltes Tourformular (`components/tours/url-import.tsx`). Es wird nichts direkt gespeichert. Gespeichert wird mit `source = 'url'` und `source_url`; ein GPX aus dem Import läuft durch denselben Weg wie ein Datei-Upload (`/api/tours/parse-track`, `processTrackFile`: Track, Profil, Gipfel-/Hüttenvorschläge, Blob-Speicher).
+
+Gipfel (`peaks: [{ name, route? }]`) werden serverseitig gegen den OSM-Katalog abgeglichen (`match-peaks.ts`, nur bei gleichem Namen), die Route landet als Aufstiegsroute.
+
+## Neuen Importer anlegen
+
+Du fasst nur diese Dateien an: `lib/importers/<site>.ts`, `tests/fixtures/importers/<site>/…`, `tests/unit/importers/<site>.test.ts` und in `index.ts` die **vorbereiteten, auskommentierten Zeilen** (Import + Eintrag in `IMPORTERS`) für deine Site einkommentieren bzw. umbenennen. Sonst nichts.
+
+```ts
+import type { Importer } from "../types";
+import { fetchPage } from "./fetch-page";
+import { loadHtml, getJsonLd, parseDuration /* … */ } from "./html";
+
+export const komoot: Importer = {
+  id: "komoot",            // = Dateiname
+  label: "Komoot",         // Anzeige: "Erkannt: Komoot"
+  canHandle: (url) => /(^|\.)komoot\.(com|de)$/.test(url.hostname) && /\/tour\/\d+/.test(url.pathname),
+  async parse(url, fetchFn) {
+    const page = await fetchPage(fetchFn, url);   // wirft ImportError mit deutscher Meldung bei 404/403/…
+    const doc = loadHtml(page.text());
+    // … Felder lesen …
+    return { title, sourceUrl: url.href, /* distanceM, ascentM, … */ };
+  },
+};
+```
+
+- Nie `fetch` direkt, immer die übergebene `fetchFn` (echt: SSRF-geschützt, Tests: `fakeFetch`).
+- Fehler als `throw new ImportError(code, "Deutsche Meldung")` (`errors.ts`; Codes `invalid_url | blocked | unreachable | http_error | too_large | unsupported | parse_failed`). Bei `parse_failed`/`unsupported` fällt `importFromUrl` automatisch auf OpenGraph zurück (mit Warnung).
+- Einheiten in `ImportedTour`: Meter, Sekunden, ISO-Datum `YYYY-MM-DD`; `sourceUrl` = `url.href` (wird für die Duplikatwarnung verglichen). Ungültige Grade/Zahlen entfernt `sanitizeImportedTour` ohnehin.
+- Nur Felder setzen, die sicher erkannt wurden; lieber weglassen als raten.
+- GPX: `ImportedTour.gpx` als GPX-Text. Helfer in `gpx-link.ts`.
+- `canHandle` so eng wie möglich (Tour-Seiten), allgemeine Seiten übernimmt `opengraph`.
+
+## Helfer
+
+`html.ts` (alle liefern `null`/`undefined`/`[]`, wenn nichts erkannt wird):
+
+| Funktion | Ergebnis |
+|---|---|
+| `loadHtml(html)` -> `Doc` (cheerio) | |
+| `getJsonLd(doc)` | alle `ld+json`-Knoten flach (`@graph`, Arrays; kaputtes JSON übersprungen) |
+| `findJsonLd(nodes, ...types)` | erster Knoten mit `@type` |
+| `getMeta(doc, name\|property)` | Inhalt oder `undefined` |
+| `getOpenGraph(doc)` | `{ title, description, image, url, siteName, type }` mit Rückfall auf `<title>`/`description` |
+| `parseGermanNumber("1.234,5")` | `1234.5` (Punkt + genau 3 Ziffern = Tausender) |
+| `parseDistanceKm("12,3 km")` | **Meter** (`12300`); `"850 m"` -> 850; ohne Einheit km |
+| `parseAltitude("1.234 Hm")` | Meter (`1234`) |
+| `parseDuration(...)` | **Sekunden** aus `5:30 h`, `5 Std. 30 Min.`, `PT5H30M`, `5,5 h`, `45 Min.`; nackte Zahl -> `null` |
+| `parseGermanDate(...)` | ISO aus `12. Juli 2024`, `12.07.2024`, `12.7.24`, ISO |
+| `mapDifficulty(text, { words?, wordScale? })` | `DifficultyRating[]`, siehe unten |
+| `mapTourType(text)` | `TourType \| undefined` |
+| `absoluteUrl(base, href)` | absolute http(s)-URL oder `undefined` |
+
+`mapDifficulty` erkennt: SAC `T1–T6` (`T3-T4` -> höchster), `WT1–6`, Klettersteig `A–F` und `C/D` (nur mit „Klettersteig/KS“ im Text), Hochtour/Ski `L WS ZS S SS AS EX ±` (`L`/`S` nur mit Etikett wie „Hochtour: L“; mit „Ski“ im Text -> `sac_ski`), `WI1–7`, `M1–12`, UIAA `I–XII ±` (nur mit „UIAA“/„Klettern“/„Schlüsselstelle“ davor), Französisch `5a–9c`. Wörter nur, wenn nichts anderes gefunden: leicht/einfach -> `T1`, mittel -> `T2`, schwer/schwierig/anspruchsvoll -> `T4` (`{ words: false }` schaltet das ab). Ergebnis: höchstens ein Eintrag je Skala.
+
+`fetch-page.ts`: `fetchPage(fetchFn, url, init?)` -> `{ url, status, contentType, text(), arrayBuffer(), json() }`, wirft `ImportError` bei 4xx/5xx/Netzfehler; erkennt den Zeichensatz.
+
+`gpx-link.ts`: `fetchGpx(fetchFn, url)` (GPX/gzip laden, prüft Inhalt), `tryFetchGpx` (ohne Exception), `findGpxLinks(doc, base)`, `gpxFromPoints(points, name?)` (aus Koordinaten/JSON-API), `looksLikeGpx(text)`.
+
+`http.ts` (nur Server): `safeFetch` / `safeFetchFn` — http/https, SSRF-Sperre nach DNS-Auflösung (Loopback, privat, Link-Local, Metadaten, IPv6-Varianten), max. 5 Weiterleitungen (jede neu geprüft), 10 s, 5 MB, Browser-User-Agent, `Accept-Language: de`. Im Importer nicht direkt aufrufen.
+
+## Tests und Fixtures
+
+- Fixtures sind echte, gespeicherte Seiten (unnötige Skripte/Styles gekürzt, JSON-LD/Daten-Skripte behalten) unter `tests/fixtures/importers/<id>/`. Pro Importer mindestens eine Tour-Seite, wenn sinnvoll eine zweite Variante (z. B. mit/ohne GPX, Mehrtagestour) und ein Fehlerfall.
+- Test `tests/unit/importers/<id>.test.ts`: `fakeFetch` aus `./fake-fetch` liefert die Fixtures nach URL; unbekannte URLs -> 404.
+
+```ts
+import { fakeFetch } from "./fake-fetch";
+const url = "https://www.komoot.com/tour/123456";
+const fetchFn = fakeFetch({
+  [url]: "komoot/tour-123456.html",                                   // Pfad unter tests/fixtures/importers/
+  "https://api.example.com/gpx": { file: "komoot/123456.gpx" },       // oder { body, status, contentType, headers }
+});
+it("liest Titel und Kennzahlen", async () => {
+  const tour = await komoot.parse(new URL(url), fetchFn);
+  expect(tour).toMatchObject({ title: "…", distanceM: 12_300, ascentM: 850 });
+  expect(fetchFn.calls).toContain(url);
+});
+```
+- Prüfe außerdem `canHandle` (positive und negative URLs).
+- Keine Netzzugriffe in Tests. Fixtures nur mit echten, öffentlichen Seiten erzeugen (zum Erstellen darf `curl` benutzt werden).

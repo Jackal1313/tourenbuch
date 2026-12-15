@@ -149,10 +149,14 @@ export interface ImportedTour {
   title: string;
   /** ISO-Datum `YYYY-MM-DD`. */
   date?: string;
+  /** Letzter Tag bei Mehrtagestouren (ISO). */
+  endDate?: string;
   type?: TourType;
   distanceM?: number;
   ascentM?: number;
   descentM?: number;
+  /** Hoechster Punkt in m. */
+  maxAltM?: number;
   durationS?: number;
   peaks?: { name: string; route?: string }[];
   difficulty?: { scale: DifficultyScale; grade: string }[];
@@ -161,11 +165,20 @@ export interface ImportedTour {
   sourceUrl: string;
   imageUrl?: string;
   description?: string;
+  /** Eigene Notizen/Tipps aus der Quelle (landen im Notizfeld; sonst wird `description` genutzt). */
+  notes?: string;
+  /** Huetten der Tour (Name; Vorschlag, wird nicht automatisch verknuepft). */
+  huts?: { name: string }[];
+  /** Startpunkt, falls bekannt und kein GPX vorhanden. */
+  startPoint?: { lat: number; lon: number };
 }
 
 /** Schnittstelle fuer URL-Importer (Registry in `lib/importers/`). */
 export interface Importer {
+  /** Stabile Kennung (= Dateiname in `lib/importers/`), z. B. `komoot`. */
   id: string;
+  /** Anzeigename fuer "Erkannt: ...", z. B. `Komoot`. */
+  label: string;
   canHandle(url: URL): boolean;
   parse(url: URL, fetchFn: typeof fetch): Promise<ImportedTour>;
 }

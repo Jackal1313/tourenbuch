@@ -94,6 +94,13 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
     fields.gpxKey = null;
   }
 
+  // URL-Import (nur beim Anlegen): Quelle `url` + Link merken, auch wenn der Import einen Track mitbrachte.
+  const importUrl = String(formData.get("sourceUrl") ?? "").trim();
+  if (!existing && formData.get("source") === "url" && importUrl.length <= 2000 && /^https?:\/\//i.test(importUrl)) {
+    fields.source = "url";
+    fields.sourceUrl = importUrl;
+  }
+
   let blobWritten = false;
   try {
     if (processed) {

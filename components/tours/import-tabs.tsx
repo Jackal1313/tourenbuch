@@ -1,10 +1,9 @@
 "use client";
 
-import { ConstructionIcon } from "lucide-react";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { UrlImport } from "./url-import";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-/** Einstieg fuer Importe: Datei (Tourformular mit Upload) und URL (Platzhalter). */
+/** Einstieg fuer Importe: Datei (Tourformular mit Upload) und URL . */
 export function ImportTabs({ fileForm }: { fileForm: React.ReactNode }) {
   return (
     <Tabs defaultValue="file">
@@ -19,14 +18,7 @@ export function ImportTabs({ fileForm }: { fileForm: React.ReactNode }) {
         {fileForm}
       </TabsContent>
       <TabsContent value="url">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ConstructionIcon className="size-5 text-alpenglow" aria-hidden /> Kommt bald
-            </CardTitle>
-            <CardDescription>Der Import per Link (alpenvereinaktiv, Outdooractive, komoot u. a.) ist noch in Arbeit.</CardDescription>
-          </CardHeader>
-        </Card>
+        <UrlImport />
       </TabsContent>
     </Tabs>
   );

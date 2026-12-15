@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { FileUpIcon, LoaderCircleIcon, StarIcon } from "lucide-react";
 import { saveTourAction, type TourFormState } from "@/app/(app)/tours/actions";
@@ -45,7 +45,13 @@ function Field({ label, htmlFor, error, hint, className, children }: { label: st
   );
 }
 
-export function TourForm({ initial }: { initial: TourFormInitial }) {
+/** Herkunft eines URL-Imports: Quell-Link und optional der GPX-Text, der wie ein Datei-Upload behandelt wird. */
+export interface ImportSource {
+  sourceUrl: string;
+  gpx?: string;
+}
+
+export function TourForm({ initial, importSource }: { initial: TourFormInitial; importSource?: ImportSource }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [pending, startTransition] = useTransition();
   const [state, setState] = useState<TourFormState>(null);
@@ -135,6 +141,22 @@ export function TourForm({ initial }: { initial: TourFormInitial }) {
     }
   }
 
+  // URL-Import mit GPX: Datei in das Upload-Feld legen und durch denselben Ablauf schicken wie eine gewaehlte Datei.
+  const importGpx = importSource?.gpx;
+  useEffect(() => {
+    if (!importGpx) return;
+    const input = document.getElementById("track") as HTMLInputElement | null;
+    if (!input) return;
+    const file = new File([importGpx], "import.gpx", { type: "application/gpx+xml" });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    const timer = setTimeout(() => void onFile(file), 0);
+    return () => clearTimeout(timer);
+    // nur einmal beim Anzeigen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const serializeRoute = (r: PeakDraft["up"]) => (r && r.name.trim() ? { routeId: r.routeId, name: r.name.trim(), scale: r.scale, grade: r.grade } : null);
   const peaksJson = JSON.stringify(
     peaks.map((p) => ({
@@ -162,6 +184,12 @@ export function TourForm({ initial }: { initial: TourFormInitial }) {
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="space-y-5" noValidate>
+      {importSource && (
+        <>
+          <input type="hidden" name="source" value="url" />
+          <input type="hidden" name="sourceUrl" value={importSource.sourceUrl} />
+        </>
+      )}
       {state && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {state.message}

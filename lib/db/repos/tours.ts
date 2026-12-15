@@ -472,3 +472,14 @@ export async function listToursForExport(userId: string, filters: TourFilters = 
 function isUuid(v: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
+
+/** Eigene Tour mit gleicher Quell-URL (Duplikatwarnung beim URL-Import); neueste zuerst. */
+export async function findOwnToursBySourceUrl(userId: string, urls: string[]): Promise<{ id: string; title: string; date: string | null }[]> {
+  if (urls.length === 0) return [];
+  return db
+    .select({ id: tours.id, title: tours.title, date: tours.date })
+    .from(tours)
+    .where(and(eq(tours.ownerId, userId), inArray(tours.sourceUrl, urls)))
+    .orderBy(desc(tours.createdAt))
+    .limit(3);
+}
