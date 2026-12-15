@@ -155,14 +155,13 @@ Filter und Statistik nach Skala + Grad (Grade sortierbar über Index).
 Interface `Importer { id; canHandle(url): boolean; parse(url, fetch): Promise<ImportedTour> }` in `lib/importers/`, Registry, Route `/api/import/url`. Ergebnis erst als Vorschau-Formular, dann speichern. Pro Parser: echte Seite ansehen, HTML/JSON-Fixture in `tests/fixtures/importers/`, Vitest.
 
 **Jetzt umsetzen:**
-1. alpenvereinaktiv.com + outdooractive.com (eine Plattform, ein Parser)
-2. komoot (nur öffentliche Touren)
-3. bergtour-online.de
-4. hoehenrausch.de
-5. tourentipp.com
-6. Fallback OpenGraph (Titel, Bild, Beschreibung, Link)
+1. komoot (nur öffentliche Touren)
+2. bergtour-online.de
+3. hoehenrausch.de
+4. tourentipp.com
+5. Fallback OpenGraph (Titel, Bild, Beschreibung, Link)
 
-**Roadmap (später):** bergfex, bergwelten.com, bergsteigen.com, hikr.org, gipfelbuch.ch, roberge.de, steinmandl.de, schweizmobil.ch, camptocamp.org (offene API), wikiloc; SAC-Tourenportal (Login) und AllTrails (blockt automatisches Auslesen) nur bei Bedarf.
+**Roadmap (später):** alpenvereinaktiv.com + outdooractive.com (eine Plattform; blockt automatische Abrufe mit 403, Stand 15.12.2026 → nur über offizielle Outdooractive-API mit Partner-Schlüssel; bis dahin GPX dort herunterladen und hochladen), bergfex, bergwelten.com, bergsteigen.com, hikr.org, gipfelbuch.ch, roberge.de, steinmandl.de, schweizmobil.ch, camptocamp.org (offene API), wikiloc; SAC-Tourenportal (Login) und AllTrails (blockt automatisches Auslesen) nur bei Bedarf.
 
 ## Funktionen nach Phase
 1. **Grundlage**: Projekt, Docker-Compose lokal, Drizzle-Schema, Auth.js + Einladungen, Layout/Theme, Vercel-Deploy, GitHub-Actions-Job
