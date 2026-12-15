@@ -12,8 +12,8 @@ export function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
-      aria-label={isDark ? "Helles Design" : "Dunkles Design"}
-      title={isDark ? "Helles Design" : "Dunkles Design"}
+      aria-label="Zwischen hellem und dunklem Design wechseln" // fester Name: ein themenabhaengiger Name erzeugt beim Hydrieren einen Mismatch
+      title="Zwischen hellem und dunklem Design wechseln"
       onClick={() => setTheme(isDark ? "light" : "dark")}
     >
       <SunIcon className="hidden dark:block" />

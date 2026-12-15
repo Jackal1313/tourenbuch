@@ -17,7 +17,9 @@
     "db:seed-admin": "tsx --conditions=react-server scripts/seed-admin.ts",
     "docker:up": "docker compose --env-file .env.local up -d",
     "docker:down": "docker compose --env-file .env.local down",
-    "db:migrate:supabase": "cross-env ENV_FILE=.env.supabase.local tsx scripts/migrate.ts"
+    "db:migrate:supabase": "cross-env ENV_FILE=.env.supabase.local tsx scripts/migrate.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.3",
@@ -50,6 +52,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.5",
     "@types/nodemailer": "^8.0.2",

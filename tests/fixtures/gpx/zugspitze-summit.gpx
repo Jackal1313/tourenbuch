@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="e2e fixture" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>Zugspitze Gipfeltour</name>
+    <type>hiking</type>
+    <trkseg>
+      <trkpt lat="47.410000" lon="10.970000"><ele>2100.0</ele><time>2026-07-12T05:00:00.000Z</time></trkpt>
+      <trkpt lat="47.410287" lon="10.970418"><ele>2122.1</ele><time>2026-07-12T05:03:00.000Z</time></trkpt>
+      <trkpt lat="47.410575" lon="10.970836"><ele>2144.2</ele><time>2026-07-12T05:06:00.000Z</time></trkpt>
+      <trkpt lat="47.410862" lon="10.971254"><ele>2166.3</ele><time>2026-07-12T05:09:00.000Z</time></trkpt>
+      <trkpt lat="47.411150" lon="10.971672"><ele>2188.4</ele><time>2026-07-12T05:12:00.000Z</time></trkpt>
+      <trkpt lat="47.411437" lon="10.972090"><ele>2210.5</ele><time>2026-07-12T05:15:00.000Z</time></trkpt>
+      <trkpt lat="47.411725" lon="10.972508"><ele>2232.6</ele><time>2026-07-12T05:18:00.000Z</time></trkpt>
+      <trkpt lat="47.412012" lon="10.972926"><ele>2254.7</ele><time>2026-07-12T05:21:00.000Z</time></trkpt>
+      <trkpt lat="47.412299" lon="10.973344"><ele>2276.8</ele><time>2026-07-12T05:24:00.000Z</time></trkpt>
+      <trkpt lat="47.412587" lon="10.973762"><ele>2298.9</ele><time>2026-07-12T05:27:00.000Z</time></trkpt>
+      <trkpt lat="47.412874" lon="10.974179"><ele>2321.0</ele><time>2026-07-12T05:30:00.000Z</time></trkpt>
+      <trkpt lat="47.413162" lon="10.974597"><ele>2343.1</ele><time>2026-07-12T05:33:00.000Z</time></trkpt>
+      <trkpt lat="47.413449" lon="10.975015"><ele>2365.2</ele><time>2026-07-12T05:36:00.000Z</time></trkpt>
+      <trkpt lat="47.413737" lon="10.975433"><ele>2387.3</ele><time>2026-07-12T05:39:00.000Z</time></trkpt>
+      <trkpt lat="47.414024" lon="10.975851"><ele>2409.4</ele><time>2026-07-12T05:42:00.000Z</time></trkpt>
+      <trkpt lat="47.414312" lon="10.976269"><ele>2431.5</ele><time>2026-07-12T05:45:00.000Z</time></trkpt>
+      <trkpt lat="47.414599" lon="10.976687"><ele>2453.6</ele><time>2026-07-12T05:48:00.000Z</time></trkpt>
+      <trkpt lat="47.414886" lon="10.977105"><ele>2475.7</ele><time>2026-07-12T05:51:00.000Z</time></trkpt>
+      <trkpt lat="47.415174" lon="10.977523"><ele>2497.8</ele><time>2026-07-12T05:54:00.000Z</time></trkpt>
+      <trkpt lat="47.415461" lon="10.977941"><ele>2519.9</ele><time>2026-07-12T05:57:00.000Z</time></trkpt>
+      <trkpt lat="47.415749" lon="10.978359"><ele>2542.1</ele><time>2026-07-12T06:00:00.000Z</time></trkpt>
+      <trkpt lat="47.416036" lon="10.978777"><ele>2564.2</ele><time>2026-07-12T06:03:00.000Z</time></trkpt>
+      <trkpt lat="47.416324" lon="10.979195"><ele>2586.3</ele><time>2026-07-12T06:06:00.000Z</time></trkpt>
+      <trkpt lat="47.416611" lon="10.979613"><ele>2608.4</ele><time>2026-07-12T06:09:00.000Z</time></trkpt>
+      <trkpt lat="47.416898" lon="10.980031"><ele>2630.5</ele><time>2026-07-12T06:12:00.000Z</time></trkpt>
+      <trkpt lat="47.417186" lon="10.980449"><ele>2652.6</ele><time>2026-07-12T06:15:00.000Z</time></trkpt>
+      <trkpt lat="47.417473" lon="10.980867"><ele>2674.7</ele><time>2026-07-12T06:18:00.000Z</time></trkpt>
+      <trkpt lat="47.417761" lon="10.981285"><ele>2696.8</ele><time>2026-07-12T06:21:00.000Z</time></trkpt>
+      <trkpt lat="47.418048" lon="10.981703"><ele>2718.9</ele><time>2026-07-12T06:24:00.000Z</time></trkpt>
+      <trkpt lat="47.418336" lon="10.982121"><ele>2741.0</ele><time>2026-07-12T06:27:00.000Z</time></trkpt>
+      <trkpt lat="47.418623" lon="10.982538"><ele>2763.1</ele><time>2026-07-12T06:30:00.000Z</time></trkpt>
+      <trkpt lat="47.418911" lon="10.982956"><ele>2785.2</ele><time>2026-07-12T06:33:00.000Z</time></trkpt>
+      <trkpt lat="47.419198" lon="10.983374"><ele>2807.3</ele><time>2026-07-12T06:36:00.000Z</time></trkpt>
+      <trkpt lat="47.419485" lon="10.983792"><ele>2829.4</ele><time>2026-07-12T06:39:00.000Z</time></trkpt>
+      <trkpt lat="47.419773" lon="10.984210"><ele>2851.5</ele><time>2026-07-12T06:42:00.000Z</time></trkpt>
+      <trkpt lat="47.420060" lon="10.984628"><ele>2873.6</ele><time>2026-07-12T06:45:00.000Z</time></trkpt>
+      <trkpt lat="47.420348" lon="10.985046"><ele>2895.7</ele><time>2026-07-12T06:48:00.000Z</time></trkpt>
+      <trkpt lat="47.420635" lon="10.985464"><ele>2917.8</ele><time>2026-07-12T06:51:00.000Z</time></trkpt>
+      <trkpt lat="47.420923" lon="10.985882"><ele>2939.9</ele><time>2026-07-12T06:54:00.000Z</time></trkpt>
+      <trkpt lat="47.421210" lon="10.986300"><ele>2962.0</ele><time>2026-07-12T06:57:00.000Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

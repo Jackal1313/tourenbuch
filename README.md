@@ -66,6 +66,7 @@ Siehe [`.env.example`](.env.example). Wichtig:
 | `npm run typecheck` | `next typegen` + `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest (Unit-Tests; DB-Integrationstests nur mit `TEST_DATABASE_URL`, S3-Test nur mit `TEST_S3=1` gegen lokales MinIO) |
+| `npm run test:e2e` | Playwright-E2E (deutsche UI, Chromium). Braucht laufende Postgres/PostGIS- und Mailpit-Container (`npm run docker:up`), legt die Datenbank `tourenbuch_e2e` selbst an (vorher einmalig: `CREATE DATABASE tourenbuch_e2e`), setzt sie bei jedem Lauf zurück und startet die App auf Port 3100. Einmalig: `npx playwright install chromium`. Mit `E2E_BUILD=1` gegen `next build` + `next start`. |
 | `npm run db:generate` | Migration aus Schema-Änderungen erzeugen (+ PostGIS-Typ-Fix) |
 | `npm run db:migrate` | Migrationen anwenden |
 | `npm run db:studio` | Drizzle Studio |
