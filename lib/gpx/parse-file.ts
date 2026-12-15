@@ -1,4 +1,5 @@
-import { gunzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { gunzipLimited } from './gunzip-limited';
 import { parseFit } from './parse-fit';
 import { parseGpx } from './parse-gpx';
 import { GpxParseError } from './types';
@@ -11,7 +12,7 @@ export async function parseTrackFile(name: string, data: ArrayBuffer): Promise<P
 
   if (lower.endsWith('.gz')) {
     try {
-      bytes = gunzipSync(bytes);
+      bytes = gunzipLimited(bytes);
     } catch (e) {
       throw new GpxParseError(`GZIP-Datei konnte nicht entpackt werden: ${(e as Error).message}`);
     }

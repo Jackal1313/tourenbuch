@@ -35,6 +35,7 @@ interface ActivityFixture {
   total_elevation_gain: number;
   moving_time: number;
   map: { summary_polyline: string | null };
+  athlete?: { id: number };
 }
 
 const mock: MockState = { usage: "1,1", activities: {}, streams: {}, detail: {}, athleteStatus: 200, override: null, calls: [] };
@@ -73,7 +74,9 @@ function stravaMock(input: RequestInfo | URL, init?: RequestInit): Response {
   m = /^\/api\/v3\/activities\/(\d+)$/.exec(p);
   if (m) {
     const d = mock.detail[Number(m[1])];
-    return d ? json(d) : json({ message: "Record Not Found" }, 404);
+    // Strava liefert immer den Athleten mit; Standard: Inhaber des Tokens
+    const athleteId = auth === "acc-b" ? 222 : 111;
+    return d ? json({ athlete: { id: athleteId }, ...d }) : json({ message: "Record Not Found" }, 404);
   }
   return json({ message: "unexpected" }, 500);
 }
@@ -506,6 +509,54 @@ describe.skipIf(!TEST_DB)("Strava (Integration, gemockt)", () => {
     expect(await countTours(u.a)).toBeGreaterThan(1);
     // Events fuer getrennte Konten werden ignoriert
     expect(await m.webhook.acceptWebhookEvent(ev({ object_id: 7001 }))).toBe("ignored");
+  });
+
+  it("Webhook-Haertung: subscription_id, Body-Grenze, Rate-Limit, fremde Athleten", async () => {
+    const route = await import("@/app/api/strava/webhook/route");
+    await m.oauth.saveConnection(
+      u.a,
+      { access_token: "acc-a", refresh_token: "ref-a", expires_at: Math.floor(Date.now() / 1000) + 21600, athlete: { id: 111 } },
+      "read,activity:read_all",
+    );
+    await sql("delete from jobs");
+    const ev = (o: Record<string, unknown>) => ({ object_type: "activity", aspect_type: "create", owner_id: 111, object_id: 7100, subscription_id: 5, event_time: 1, ...o });
+
+    // subscription_id ist Pflicht; mit gesetzter ID muss sie passen
+    const noSub: Record<string, unknown> = ev({});
+    delete noSub.subscription_id;
+    expect(await m.webhook.acceptWebhookEvent(noSub)).toBe("invalid");
+    process.env.STRAVA_WEBHOOK_SUBSCRIPTION_ID = "5";
+    try {
+      expect(await m.webhook.acceptWebhookEvent(ev({ subscription_id: 6 }))).toBe("ignored");
+      expect(await m.webhook.acceptWebhookEvent(ev({}))).toBe("queued");
+    } finally {
+      delete process.env.STRAVA_WEBHOOK_SUBSCRIPTION_ID;
+    }
+
+    // Body-Grenze (16 KB), auch ohne content-length
+    const big = JSON.stringify({ ...ev({}), pad: "x".repeat(20_000) });
+    expect((await route.POST(new Request("https://x/api/strava/webhook", { method: "POST", body: big }))).status).toBe(413);
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(big));
+        c.close();
+      },
+    });
+    const chunked = new Request("https://x/api/strava/webhook", { method: "POST", body: stream, duplex: "half" } as RequestInit);
+    expect((await route.POST(chunked)).status).toBe(413);
+
+    // Rate-Limit je owner_id
+    await sql(`update rate_limits set count = ${m.webhook.WEBHOOK_EVENTS_PER_HOUR} where key = 'strava:webhook:111'`);
+    expect(await m.webhook.acceptWebhookEvent(ev({ object_id: 7101 }))).toBe("ignored");
+    await sql("delete from rate_limits where key = 'strava:webhook:111'");
+
+    // Job: Aktivitaet eines anderen Athleten wird nicht uebernommen
+    mock.detail[7102] = { ...act(7102, 0, "Hike", 800), athlete: { id: 999 } };
+    await m.handlers.runWebhookEvent({ userId: u.a, objectType: "activity", objectId: 7102, aspect: "create" });
+    expect(await m.repo.getInboxItem(u.a, 7102)).toBeNull();
+    mock.detail[7102] = act(7102, 0, "Hike", 800);
+    await m.handlers.runWebhookEvent({ userId: u.a, objectType: "activity", objectId: 7102, aspect: "create" });
+    expect(await m.repo.getInboxItem(u.a, 7102)).not.toBeNull();
   });
 
   it("Trennen widerruft bei Strava und loescht die Tokens", async () => {

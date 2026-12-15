@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { addTourPhoto, countTourPhotos } from "@/lib/db/repos/photos";
 import { getTourForUser } from "@/lib/db/repos/tours";
 import { canManageTourPhotos } from "@/lib/authz";
+import { BodyTooLargeError, declaredTooLarge, readFormDataLimited } from "@/lib/http-body";
 import { MAX_UPLOAD_BODY_BYTES, normalizeCaption, photoExt, validatePhotoUpload } from "@/lib/photos";
 import { getCurrentUser } from "@/lib/session";
 import { blobKey, getBlobStore } from "@/lib/storage";
@@ -28,13 +29,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!found) return err(404, "Tour nicht gefunden.");
   if (!canManageTourPhotos(user.id, found.tour)) return err(403, "Nur der Besitzer darf Fotos hinzufügen.");
 
-  const declared = Number(req.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_UPLOAD_BODY_BYTES) return err(413, "Foto zu groß.");
-
+  // Harte Grenze auch ohne/mit falschem content-length (gestreamt gezaehlt).
+  if (declaredTooLarge(req, MAX_UPLOAD_BODY_BYTES)) return err(413, "Foto zu groß.");
   let form: FormData;
   try {
-    form = await req.formData();
-  } catch {
+    form = await readFormDataLimited(req, MAX_UPLOAD_BODY_BYTES);
+  } catch (e) {
+    if (e instanceof BodyTooLargeError) return err(413, "Foto zu groß.");
     return err(400, "Ungültiger Upload.");
   }
   const image = await bytesOf(form.get("image"));

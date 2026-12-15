@@ -5,6 +5,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { sql } from "drizzle-orm";
+import { pickClientIp } from "./client-ip";
 import { db } from "./db";
 
 export type RateLimitRule = { key: string; limit: number; windowSec: number };
@@ -28,15 +29,9 @@ export async function hitAll(rules: RateLimitRule[]): Promise<boolean> {
   return results.every(Boolean);
 }
 
-/** Client-IP hinter Vercel / Cloudflare Tunnel / Reverse Proxy. */
+/** Client-IP je nach Deployment (siehe `lib/client-ip.ts`, `TRUST_CF_IP`). */
 export async function clientIp(): Promise<string> {
-  const h = await headers();
-  return (
-    h.get("cf-connecting-ip") ??
-    h.get("x-real-ip") ??
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    "unknown"
-  );
+  return pickClientIp(await headers());
 }
 
 /** Loescht Zaehler, deren Fenster laenger als einen Tag vorbei ist. */

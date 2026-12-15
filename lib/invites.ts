@@ -10,24 +10,26 @@
  */
 import "server-only";
 import { appUrl } from "./env";
-import { generateInviteToken, INVITE_TTL_DAYS, normalizeEmail } from "./invite-token";
+import { generateInviteToken, INVITE_TTL_DAYS, normalizeLoginIdentifier } from "./invite-token";
 import { renderActionMail, sendMail } from "./mail";
-import { insertInvite, revokeOpenInvitesForEmail } from "./db/repos/invites";
+import { replaceOpenInvite } from "./db/repos/invites";
 import { getUserByEmail } from "./db/repos/users";
 
 export type InviteResult = { ok: true; email: string } | { ok: false; error: string };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export async function inviteUser(rawEmail: string, invitedBy: string): Promise<InviteResult> {
-  const email = normalizeEmail(rawEmail);
-  if (!EMAIL_RE.test(email)) return { ok: false, error: "Bitte eine gültige E-Mail-Adresse angeben." };
+  let email: string;
+  try {
+    // gleiche Regeln wie beim Login (genau eine einfache Adresse, keine Mehrfach-Empfaenger)
+    email = normalizeLoginIdentifier(rawEmail);
+  } catch {
+    return { ok: false, error: "Bitte eine gültige E-Mail-Adresse angeben." };
+  }
   if (await getUserByEmail(email)) return { ok: false, error: "Für diese E-Mail gibt es bereits ein Konto." };
 
   // Nur eine offene Einladung je Adresse: alte widerrufen, neue anlegen.
-  await revokeOpenInvitesForEmail(email);
   const token = generateInviteToken();
-  await insertInvite({ email, token, invitedBy });
+  await replaceOpenInvite({ email, token, invitedBy });
 
   const url = appUrl(`/invite/${token}`);
   const { html, text } = renderActionMail({

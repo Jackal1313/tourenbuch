@@ -38,7 +38,7 @@ export interface IcsOptions {
 const DEFAULT_DURATION_S = 6 * 3600;
 
 export function icsEscape(text: string): string {
-  return text.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
+  return text.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
 }
 
 /** Faltet eine Zeile auf hoechstens 75 Oktette (UTF-8) pro Zeile; Folgezeilen beginnen mit einem Leerzeichen. */

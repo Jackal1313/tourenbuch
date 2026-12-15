@@ -13,7 +13,7 @@ import { getCatalogHut } from "../../huts";
 import { HUT_STAY_KINDS, type HutRef, type HutStayKind } from "../../types";
 import { db } from "../index";
 import { hutVisits, tourHuts, tours } from "../schema";
-import { resolveHutNames, suggestHutViewsNearTrack } from "./huts";
+import { lockCustomHutRefs, resolveHutNames, suggestHutViewsNearTrack } from "./huts";
 
 type Tx = Pick<typeof db, "select" | "insert" | "update" | "delete">;
 
@@ -63,6 +63,8 @@ export async function syncTourHuts(
     .from(hutVisits)
     .where(and(eq(hutVisits.tourId, tourId), eq(hutVisits.userId, userId)));
   const used = new Set<string>();
+  // Eigene Huetten gegen paralleles Loeschen sperren (deleteCustomHut)
+  await lockCustomHutRefs(tx, wanted.filter((x) => x.createVisit).map((x) => x.hutRef));
   for (const h of wanted.filter((x) => x.createVisit)) {
     const date = h.date ?? ctx.date;
     const match =

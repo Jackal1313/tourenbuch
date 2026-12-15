@@ -4,6 +4,7 @@
  * Ereignisse sind nicht signiert -> der Job prueft jedes Ereignis bei Strava gegen.
  */
 import { NextResponse } from "next/server";
+import { readTextLimited } from "@/lib/http-body";
 import { runJobsSoon } from "@/lib/run-jobs-soon";
 import { acceptWebhookEvent, verifySubscription } from "@/lib/strava/webhook";
 
@@ -19,9 +20,14 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   let body: unknown;
+  let text: string;
   try {
-    const text = await req.text();
-    if (text.length > MAX_BODY) return NextResponse.json({ ok: false }, { status: 413 });
+    // content-length vorab + gestreamt gezaehlt (kein unbegrenztes req.text())
+    text = await readTextLimited(req, MAX_BODY);
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 413 });
+  }
+  try {
     body = JSON.parse(text);
   } catch {
     return NextResponse.json({ ok: false }, { status: 400 });

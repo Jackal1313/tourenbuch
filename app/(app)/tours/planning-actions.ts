@@ -1,5 +1,6 @@
 "use server";
 
+import { rawInputError } from "@/lib/de-date-input";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fail, ok, type ActionState } from "@/lib/action-state";
@@ -108,6 +109,8 @@ const doneSchema = z.object({
 export async function markDoneAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   const tourId = text(formData, "tourId");
+  const dateError = rawInputError(formData, "date", "date");
+  if (dateError) return fail(dateError);
   const parsed = doneSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Bitte die Eingaben prüfen.");
   const v = parsed.data;

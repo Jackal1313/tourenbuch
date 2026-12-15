@@ -1,6 +1,6 @@
 "use client";
 
-import { DateInputDE, TimeInputDE } from "@/components/ui/de-date-time-input";
+import { DateInputDE, firstInvalidDeInput, TimeInputDE } from "@/components/ui/de-date-time-input";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { FileUpIcon, LoaderCircleIcon, StarIcon } from "lucide-react";
@@ -191,6 +191,13 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Ungueltiges Datum/Uhrzeit nicht abschicken (Formular hat noValidate)
+    const badDate = firstInvalidDeInput(e.currentTarget);
+    if (badDate) {
+      badDate.focus();
+      badDate.reportValidity();
+      return;
+    }
     const fd = new FormData(e.currentTarget);
     setState(null);
     startTransition(async () => {

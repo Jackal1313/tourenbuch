@@ -39,12 +39,25 @@ export async function canUserEditChecklist(userId: string, tourId: string): Prom
   return { allowed: canEditChecklist(userId, { ownerId: tour.ownerId, participants }), type: tour.type };
 }
 
-async function nextSort(tourId: string): Promise<number> {
-  const [r] = await db
-    .select({ max: sql<number | null>`max(${tourChecklistItems.sortOrder})`, n: sql<number>`count(*)::int` })
+type Tx = Pick<typeof db, "select" | "insert" | "execute">;
+
+async function nextSort(tx: Tx, tourId: string): Promise<number> {
+  const [r] = await tx
+    .select({ max: sql<number | null>`max(${tourChecklistItems.sortOrder})` })
     .from(tourChecklistItems)
     .where(eq(tourChecklistItems.tourId, tourId));
   return (r?.max ?? -1) + 1;
+}
+
+/**
+ * Packliste der Tour exklusiv bearbeiten: Tour-Zeile sperren, damit Limit-Pruefung und
+ * Sortierposition parallel nicht doppelt vergeben werden.
+ */
+function withChecklistLock<T>(tourId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: tours.id }).from(tours).where(eq(tours.id, tourId)).for("no key update");
+    return fn(tx);
+  });
 }
 
 export async function addChecklistItem(userId: string, tourId: string, text: string): Promise<ChecklistResult> {
@@ -52,22 +65,26 @@ export async function addChecklistItem(userId: string, tourId: string, text: str
   if (!clean) return { ok: false, error: "Bitte einen Text eingeben." };
   const { allowed } = await canUserEditChecklist(userId, tourId);
   if (!allowed) return DENIED;
-  const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(tourChecklistItems).where(eq(tourChecklistItems.tourId, tourId));
-  if (n >= MAX_CHECKLIST_ITEMS) return { ok: false, error: "Die Packliste ist voll." };
-  await db.insert(tourChecklistItems).values({ tourId, text: clean, sortOrder: await nextSort(tourId) });
-  return { ok: true };
+  return withChecklistLock(tourId, async (tx) => {
+    const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(tourChecklistItems).where(eq(tourChecklistItems.tourId, tourId));
+    if (n >= MAX_CHECKLIST_ITEMS) return { ok: false, error: "Die Packliste ist voll." } as const;
+    await tx.insert(tourChecklistItems).values({ tourId, text: clean, sortOrder: await nextSort(tx, tourId) });
+    return { ok: true } as const;
+  });
 }
 
 /** Vorlage fuer den Tourtyp uebernehmen (nur fehlende Punkte). Liefert die Anzahl neuer Punkte. */
 export async function applyChecklistTemplate(userId: string, tourId: string): Promise<{ ok: true; added: number } | { ok: false; error: string }> {
   const { allowed, type } = await canUserEditChecklist(userId, tourId);
   if (!allowed || !type) return DENIED;
-  const existing = await db.select({ text: tourChecklistItems.text }).from(tourChecklistItems).where(eq(tourChecklistItems.tourId, tourId));
-  const missing = missingTemplateItems(type, existing.map((e) => e.text)).slice(0, Math.max(0, MAX_CHECKLIST_ITEMS - existing.length));
-  if (!missing.length) return { ok: true, added: 0 };
-  const start = await nextSort(tourId);
-  await db.insert(tourChecklistItems).values(missing.map((text, i) => ({ tourId, text, sortOrder: start + i })));
-  return { ok: true, added: missing.length };
+  return withChecklistLock(tourId, async (tx) => {
+    const existing = await tx.select({ text: tourChecklistItems.text }).from(tourChecklistItems).where(eq(tourChecklistItems.tourId, tourId));
+    const missing = missingTemplateItems(type, existing.map((e) => e.text)).slice(0, Math.max(0, MAX_CHECKLIST_ITEMS - existing.length));
+    if (!missing.length) return { ok: true, added: 0 } as const;
+    const start = await nextSort(tx, tourId);
+    await tx.insert(tourChecklistItems).values(missing.map((text, i) => ({ tourId, text, sortOrder: start + i })));
+    return { ok: true, added: missing.length } as const;
+  });
 }
 
 async function itemTour(itemId: string): Promise<string | null> {

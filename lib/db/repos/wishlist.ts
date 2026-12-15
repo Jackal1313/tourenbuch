@@ -9,7 +9,7 @@ import { canEditWishlistItem } from "../../authz";
 import { getPeakById } from "../../peaks";
 import type { TourType } from "../../types";
 import { db } from "../index";
-import { wishlist } from "../schema";
+import { tours, wishlist } from "../schema";
 import { saveTourWithRelations } from "./tours";
 
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -86,6 +86,16 @@ export async function convertWishToTour(userId: string, id: string): Promise<str
       : [],
   });
   if (!tour) return null;
-  await db.update(wishlist).set({ tourId: tour.id }).where(eq(wishlist.id, wish.id));
+  // Bedingt verknuepfen: bei parallelem Umwandeln gewinnt nur ein Aufruf, die zweite Tour wird verworfen.
+  const [claimed] = await db
+    .update(wishlist)
+    .set({ tourId: tour.id })
+    .where(and(eq(wishlist.id, wish.id), eq(wishlist.userId, userId), isNull(wishlist.tourId)))
+    .returning({ id: wishlist.id });
+  if (!claimed) {
+    await db.delete(tours).where(and(eq(tours.id, tour.id), eq(tours.ownerId, userId)));
+    const [current] = await db.select({ tourId: wishlist.tourId }).from(wishlist).where(and(eq(wishlist.id, wish.id), eq(wishlist.userId, userId))).limit(1);
+    return current?.tourId ?? null;
+  }
   return tour.id;
 }

@@ -2,32 +2,9 @@
 
 import * as React from "react";
 import { Input } from "@/components/ui/input";
-import { isIsoDate } from "@/lib/dates";
+import { INVALID_DATE_MESSAGE, INVALID_TIME_MESSAGE, isoToDE, parseDateDE, parseTimeDE, RAW_SUFFIX } from "@/lib/de-date-input";
 
-/** `01.07.2026` / `1.7.26` -> `2026-07-01`; leer oder ungueltig -> null. */
-export function parseDateDE(text: string): string | null {
-  const m = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})\s*$/.exec(text);
-  if (!m) return null;
-  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-  const iso = `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-  return isIsoDate(iso) ? iso : null;
-}
-
-function isoToDE(iso: string): string {
-  if (!iso) return "";
-  const [y, m, d] = iso.split("-");
-  return `${d}.${m}.${y}`;
-}
-
-/** `8:30`, `08.30`, `0830` -> `08:30`; sonst null. */
-export function parseTimeDE(text: string): string | null {
-  const m = /^\s*(\d{1,2})[:.]?(\d{2})\s*$/.exec(text);
-  if (!m) return null;
-  const h = Number(m[1]);
-  const min = Number(m[2]);
-  if (h > 23 || min > 59) return null;
-  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
-}
+export { parseDateDE, parseTimeDE } from "@/lib/de-date-input";
 
 type Props = Omit<React.ComponentProps<typeof Input>, "type" | "value" | "defaultValue" | "onChange" | "name"> & {
   name: string;
@@ -50,12 +27,32 @@ function useDeInput(parse: (t: string) => string | null, toText: (iso: string) =
   return { text, setText, iso, invalid };
 }
 
+/** Erstes ungueltiges DE-Datums-/Zeitfeld eines Formulars (fuer Formulare mit `noValidate`). */
+export function firstInvalidDeInput(form: HTMLFormElement): HTMLInputElement | null {
+  return form.querySelector<HTMLInputElement>("input[data-de-invalid]");
+}
+
+/**
+ * Submit-Schutz: ungueltiger Text setzt eine Constraint-Validity, damit der Browser das Formular
+ * nicht abschickt (statt still ein leeres Datum zu senden).
+ */
+function useValidity(invalid: boolean, message: string) {
+  const ref = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    ref.current?.setCustomValidity(invalid ? message : "");
+  }, [invalid, message]);
+  return ref;
+}
+
 export function DateInputDE({ name, value, defaultValue, onChange, ...rest }: Props) {
   const { text, setText, iso, invalid } = useDeInput(parseDateDE, isoToDE, { name, value, defaultValue });
+  const ref = useValidity(invalid, INVALID_DATE_MESSAGE);
   return (
     <>
       <Input
         {...rest}
+        ref={ref}
+        data-de-invalid={invalid || undefined}
         type="text"
         inputMode="numeric"
         placeholder="TT.MM.JJJJ"
@@ -68,16 +65,20 @@ export function DateInputDE({ name, value, defaultValue, onChange, ...rest }: Pr
         }}
       />
       <input type="hidden" name={name} value={iso} />
+      <input type="hidden" name={`${name}${RAW_SUFFIX}`} value={text} />
     </>
   );
 }
 
 export function TimeInputDE({ name, value, defaultValue, onChange, ...rest }: Props) {
   const { text, setText, iso, invalid } = useDeInput(parseTimeDE, (s) => s, { name, value, defaultValue });
+  const ref = useValidity(invalid, INVALID_TIME_MESSAGE);
   return (
     <>
       <Input
         {...rest}
+        ref={ref}
+        data-de-invalid={invalid || undefined}
         type="text"
         inputMode="numeric"
         placeholder="HH:MM"
@@ -90,6 +91,7 @@ export function TimeInputDE({ name, value, defaultValue, onChange, ...rest }: Pr
         }}
       />
       <input type="hidden" name={name} value={iso} />
+      <input type="hidden" name={`${name}${RAW_SUFFIX}`} value={text} />
     </>
   );
 }

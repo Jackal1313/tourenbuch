@@ -46,28 +46,50 @@ for (const [net, prefix] of [
   blocked.addSubnet(net, prefix, "ipv4");
 }
 for (const [net, prefix] of [
-  ["::", 128],
-  ["::1", 128],
+  ["::", 96], // unspezifiziert, Loopback und IPv4-kompatibel (::a.b.c.d, veraltet)
   ["fc00::", 7],
   ["fe80::", 10],
+  ["fec0::", 10], // site-local (veraltet)
   ["ff00::", 8],
   ["2001:db8::", 32],
+  ["2001::", 32], // Teredo (kapselt beliebige IPv4)
+  ["2002::", 16], // 6to4 (kapselt beliebige IPv4)
+  ["64:ff9b:1::", 48], // NAT64 lokal
   ["100::", 64],
 ] as const) {
   blocked.addSubnet(net, prefix, "ipv6");
 }
 
-/** Eingebettete IPv4 in IPv6 (`::ffff:a.b.c.d`, NAT64 `64:ff9b::/96`), sonst null. */
-function embeddedV4(ip: string): string | null {
-  const lower = ip.toLowerCase();
-  const dotted = /^(?:::ffff:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
-  if (dotted) return dotted[1]!;
-  const hex = /^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower);
-  if (hex) {
-    const hi = parseInt(hex[1]!, 16);
-    const lo = parseInt(hex[2]!, 16);
-    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+/** IPv6-Adresse -> 8 Gruppen (16 Bit), inkl. eingebetteter IPv4-Schreibweise; null wenn ungueltig. */
+function ipv6Groups(ip: string): number[] | null {
+  let s = ip.toLowerCase().replace(/%.*$/, "");
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
+  if (v4) {
+    const b = v4.slice(1, 5).map(Number);
+    if (b.some((x) => x > 255)) return null;
+    s = `${s.slice(0, v4.index)}${((b[0]! << 8) | b[1]!).toString(16)}:${((b[2]! << 8) | b[3]!).toString(16)}`;
   }
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const parse = (part: string) => (part === "" ? [] : part.split(":").map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN)));
+  const head = parse(halves[0]!);
+  const tail = halves.length === 2 ? parse(halves[1]!) : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const groups = [...head, ...new Array<number>(fill).fill(0), ...tail];
+  return groups.length === 8 && groups.every((g) => Number.isInteger(g)) ? groups : null;
+}
+
+/**
+ * Eingebettete IPv4 in IPv6, die direkt geroutet wird: IPv4-mapped (`::ffff:a.b.c.d`, jede
+ * Schreibweise) und NAT64 (`64:ff9b::/96`); sonst null.
+ */
+function embeddedV4(ip: string): string | null {
+  const g = ipv6Groups(ip);
+  if (!g) return null;
+  const v4 = () => `${g[6]! >> 8}.${g[6]! & 255}.${g[7]! >> 8}.${g[7]! & 255}`;
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return v4();
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return v4();
   return null;
 }
 
@@ -78,7 +100,8 @@ export function isBlockedIp(ip: string): boolean {
   if (family === 6) {
     const v4 = embeddedV4(ip);
     if (v4) return isBlockedIp(v4);
-    return blocked.check(ip, "ipv6");
+    if (!ipv6Groups(ip)) return true;
+    return blocked.check(ip.replace(/%.*$/, ""), "ipv6");
   }
   return blocked.check(ip, "ipv4");
 }
@@ -131,17 +154,29 @@ function guardedLookup(allowLoopback: boolean): NonNullable<http.RequestOptions[
   }) as NonNullable<http.RequestOptions["lookup"]>;
 }
 
-function decode(body: Buffer, encoding: string | undefined): Buffer {
-  switch ((encoding ?? "").toLowerCase()) {
-    case "gzip":
-    case "x-gzip":
-      return gunzipSync(body);
-    case "deflate":
-      return inflateSync(body);
-    case "br":
-      return brotliDecompressSync(body);
-    default:
-      return body;
+/**
+ * Content-Encoding entpacken, mit harter Ausgabegrenze (Schutz vor gzip-/Brotli-Bomben):
+ * zlib bricht selbst ab, sobald mehr als `maxBytes` entstehen wuerden.
+ */
+export function decode(body: Buffer, encoding: string | undefined, maxBytes: number = MAX_BODY_BYTES): Buffer {
+  const opts = { maxOutputLength: maxBytes };
+  try {
+    switch ((encoding ?? "").toLowerCase()) {
+      case "gzip":
+      case "x-gzip":
+        return gunzipSync(body, opts);
+      case "deflate":
+        return inflateSync(body, opts);
+      case "br":
+        return brotliDecompressSync(body, opts);
+      default:
+        return body;
+    }
+  } catch (e) {
+    if (e instanceof RangeError || (e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") {
+      throw new ImportError("too_large", "Die Seite ist zu groß (mehr als 5 MB).", { cause: e });
+    }
+    throw e;
   }
 }
 
@@ -189,7 +224,7 @@ function requestOnce(url: URL, init: RequestInit | undefined, opts: Required<Saf
         res.on("end", () => {
           try {
             const raw = Buffer.concat(chunks);
-            const body = res.statusCode && res.statusCode >= 300 && res.statusCode < 400 ? raw : decode(raw, res.headers["content-encoding"]);
+            const body = res.statusCode && res.statusCode >= 300 && res.statusCode < 400 ? raw : decode(raw, res.headers["content-encoding"], opts.maxBytes);
             if (body.length > opts.maxBytes) throw new ImportError("too_large", "Die Seite ist zu groß (mehr als 5 MB).");
             resolve({ status: res.statusCode ?? 0, headers: res.headers, body });
           } catch (e) {

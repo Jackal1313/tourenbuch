@@ -51,7 +51,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
               <DownloadIcon aria-hidden /> CSV exportieren
             </a>
           </Button>
-          <Button asChild variant="ghost" size="sm" title="Alle angezeigten Touren mit Track als ZIP (höchstens 300)">
+          <Button asChild variant="ghost" size="sm" title="Alle angezeigten Touren mit Track als ZIP (höchstens 150)">
             <a href={zipHref} download>
               <FileArchiveIcon aria-hidden /> GPX (ZIP)
             </a>

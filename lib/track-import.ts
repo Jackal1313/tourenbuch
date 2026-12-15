@@ -4,7 +4,8 @@
  * Nur serverseitig (Gipfeldaten werden per fs geladen).
  */
 import "server-only";
-import { gunzipSync, gzipSync, strFromU8 } from "fflate";
+import { gzipSync, strFromU8 } from "fflate";
+import { gunzipLimited } from "./gpx/gunzip-limited";
 import { computeStats, elevationProfile, parseTrackFile, simplifyTrack, toGpx, type ParsedTrack } from "./gpx";
 import type { CatalogHut } from "./hut-utils";
 import { findCatalogHutsNearTrack } from "./huts";
@@ -60,7 +61,7 @@ export async function processTrackFile(name: string, data: ArrayBuffer): Promise
   let gpxText: string;
   if (lower.endsWith(".gpx")) {
     let bytes = new Uint8Array(data);
-    if (name.toLowerCase().endsWith(".gz")) bytes = gunzipSync(bytes);
+    if (name.toLowerCase().endsWith(".gz")) bytes = gunzipLimited(bytes); // bereits oben geprueft
     gpxText = strFromU8(bytes);
   } else {
     gpxText = toGpx(

@@ -11,6 +11,8 @@ import type { WeatherSymbol } from "../../types";
 import { db } from "../index";
 import { tours, tourWeather } from "../schema";
 
+const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
 export type WeatherRow = typeof tourWeather.$inferSelect;
 
 export async function getWeather(tourId: string): Promise<WeatherRow | null> {
@@ -71,6 +73,7 @@ export interface ManualWeatherInput {
 
 /** Manuelle Eingabe; nur der Besitzer der Tour. Ersetzt auch automatische Werte. */
 export async function saveManualWeather(userId: string, tourId: string, input: ManualWeatherInput): Promise<boolean> {
+  if (!isUuid(tourId)) return false;
   const [tour] = await db
     .select({ id: tours.id, date: tours.date })
     .from(tours)
@@ -104,6 +107,7 @@ export async function saveManualWeather(userId: string, tourId: string, input: M
 
 /** Manuelle/automatische Werte verwerfen (Besitzer), danach kann neu automatisch geholt werden. */
 export async function clearWeather(userId: string, tourId: string): Promise<boolean> {
+  if (!isUuid(tourId)) return false;
   const [tour] = await db
     .select({ id: tours.id })
     .from(tours)

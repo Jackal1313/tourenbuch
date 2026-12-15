@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { isIsoDate, parseDuration } from "./dates";
+import { rawDateErrorForPrefix, rawInputError } from "./de-date-input";
 import { isValidGrade } from "./difficulty";
 import { MAX_NIGHTS } from "./hut-visits";
 import { DIFFICULTY_SCALES, HUT_STAY_KINDS, TOUR_STATUSES, TOUR_TYPES, TOUR_VISIBILITIES, isHutRef } from "./types";
@@ -201,9 +202,17 @@ export function parseTourFormData(formData: FormData): ParseResult {
   raw.difficulties = jsonField(formData, "difficulties");
   raw.peaks = jsonField(formData, "peaks");
   raw.huts = jsonField(formData, "huts");
+  // Ungueltige Datums-/Zeiteingabe nicht still als "leer" speichern (Rohtext aus DateInputDE/TimeInputDE).
+  const rawErrors: FieldErrors = {};
+  for (const [name, kind] of [["date", "date"], ["endDate", "date"], ["startTime", "time"]] as const) {
+    const err = rawInputError(formData, name, kind);
+    if (err) rawErrors[name] = err;
+  }
+  const hutDateError = rawDateErrorForPrefix(formData, "hutdate-");
+  if (hutDateError) rawErrors.huts = `Hütten: ${hutDateError}`;
   const parsed = tourFormSchema.safeParse(raw);
-  if (!parsed.success) {
-    const fieldErrors = fieldErrorsFromZod(parsed.error);
+  if (!parsed.success || Object.keys(rawErrors).length) {
+    const fieldErrors = { ...(parsed.success ? {} : fieldErrorsFromZod(parsed.error)), ...rawErrors };
     return { ok: false, message: Object.values(fieldErrors)[0] ?? "Bitte die Eingaben prüfen.", fieldErrors };
   }
   return { ok: true, input: toTourInput(parsed.data) };

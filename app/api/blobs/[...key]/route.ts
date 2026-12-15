@@ -1,6 +1,10 @@
 /**
  * Auslieferung signierter Blobs - nur fuer `STORAGE_DRIVER=fs`.
  * Berechtigung = gueltige HMAC-Signatur + Ablaufzeit (siehe lib/storage/fs.ts).
+ *
+ * Bei `STORAGE_DRIVER=s3` (Standard) ist diese Route toter Code: S3 liefert ueber eigene presigned
+ * URLs aus, hier wird dann immer 404 geantwortet. Bewusst nicht entfernt, weil der fs-Treiber
+ * (Homeserver ohne S3) sie braucht.
  */
 import { readFile } from "node:fs/promises";
 import { NextResponse, type NextRequest } from "next/server";

@@ -93,6 +93,8 @@ export interface StravaSummaryActivity {
   manual?: boolean;
   start_latlng?: [number, number] | [] | null;
   map?: { summary_polyline?: string | null; polyline?: string | null } | null;
+  /** Besitzer der Aktivitaet (bei /activities/:id immer vorhanden). */
+  athlete?: { id: number } | null;
 }
 
 export interface StravaStream<T> {

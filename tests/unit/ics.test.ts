@@ -6,7 +6,7 @@ const NOW = new Date("2026-07-01T10:00:00Z");
 
 describe("ics", () => {
   it("escaped Sonderzeichen", () => {
-    expect(icsEscape("a;b,c\\d\ne")).toBe("a\;b\\,c\\\\d\\ne");
+    expect(icsEscape("a;b,c\\d\ne")).toBe("a\\;b\\,c\\\\d\\ne");
   });
 
   it("formatiert Zeitpunkte", () => {
@@ -37,7 +37,7 @@ describe("ics", () => {
     expect(ics).toContain("DTSTAMP:20260701T100000Z");
     expect(ics).toContain("DTSTART;VALUE=DATE:20260715");
     expect(ics).toContain("DTEND;VALUE=DATE:20260716");
-    expect(ics).toContain("SUMMARY:Watzmann\; Überschreitung");
+    expect(ics).toContain("SUMMARY:Watzmann\\; Überschreitung");
   });
 
   it("Mehrtagestour endet am Folgetag des letzten Tags (Monatswechsel)", () => {

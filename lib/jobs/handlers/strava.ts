@@ -125,7 +125,7 @@ export async function runWebhookEvent(p: {
     return;
   }
 
-  await withStrava(p.userId, async (_acct, token) => {
+  await withStrava(p.userId, async (acct, token) => {
     // Jedes Ereignis bei Strava gegenpruefen (Webhook-POSTs sind nicht signiert)
     let activity: StravaSummaryActivity | null = null;
     try {
@@ -137,6 +137,8 @@ export async function runWebhookEvent(p: {
       if (p.aspect === "delete") await applyRemoteDelete(p.userId, p.objectId);
       return;
     }
+    // Nur Aktivitaeten des verbundenen Athleten (sonst z. B. fremde oeffentliche Aktivitaet per gefaelschtem Ereignis)
+    if (activity.athlete?.id !== acct.athleteId) return;
     const summary = inboxSummaryFromActivity(activity);
     if (!summary || summary.activityId !== p.objectId) return;
     await upsertInboxFromWebhook(p.userId, summary, p.aspect === "create" ? "create" : "update");

@@ -4,21 +4,6 @@ import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
 import { signIn } from "@/lib/auth";
 import { findOpenInviteByToken } from "@/lib/db/repos/invites";
-import { clientIp, hitAll } from "@/lib/rate-limit";
-
-/**
- * Missbrauchsschutz: Bots oder Tippfehler-Schleifen sollen weder das Brevo-Kontingent
- * (300 Mails/Tag) noch Datenbank-Zugriffe aufbrauchen. Bei Ueberschreitung gibt es
- * dieselbe "E-Mail pruefen"-Seite, aber keine Mail (verraet nichts ueber Konten).
- */
-async function loginAllowed(email: string): Promise<boolean> {
-  const ip = await clientIp();
-  return hitAll([
-    { key: `login:ip:${ip}`, limit: 10, windowSec: 60 * 60 },
-    { key: `login:email:${email.toLowerCase()}`, limit: 3, windowSec: 15 * 60 },
-    { key: "login:global", limit: 100, windowSec: 24 * 60 * 60 },
-  ]);
-}
 
 /** Nur relative Pfade innerhalb der App als Ziel nach dem Login zulassen. */
 function safeCallbackUrl(value: FormDataEntryValue | null): string {
@@ -41,7 +26,7 @@ async function sendMagicLink(email: string, redirectTo: string) {
 export async function requestLoginLinkAction(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   if (!email) redirect("/login");
-  if (!(await loginAllowed(email))) redirect("/login/check-email");
+  // Rate-Limit sitzt im signIn-Callback (lib/auth.ts) und gilt damit auch fuer die Auth.js-Route.
   await sendMagicLink(email, safeCallbackUrl(formData.get("callbackUrl")));
 }
 
@@ -50,6 +35,5 @@ export async function acceptInviteAction(formData: FormData) {
   const token = String(formData.get("token") ?? "");
   const invite = token ? await findOpenInviteByToken(token) : null;
   if (!invite) redirect(`/invite/${encodeURIComponent(token)}`);
-  if (!(await loginAllowed(invite.email))) redirect("/login/check-email");
   await sendMagicLink(invite.email, "/tours");
 }

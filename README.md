@@ -41,7 +41,8 @@ Siehe [`.env.example`](.env.example). Wichtig:
 
 | Variable | Bedeutung |
 |---|---|
-| `APP_URL` | öffentliche Basis-URL (Links in E-Mails) |
+| `APP_URL` | öffentliche Basis-URL (Links in E-Mails), in Produktion Pflicht. Auth.js' `AUTH_URL` wird beim Start daraus gesetzt (Schutz vor Host-Header-Poisoning im Magic Link) – `AUTH_URL` nicht separat setzen |
+| `TRUST_CF_IP` | `1`, wenn die App nur über Cloudflare (Tunnel/Proxy) erreichbar ist: dann gilt `cf-connecting-ip` als Client-IP für Rate-Limits. Auf Vercel wird automatisch `x-vercel-forwarded-for` genutzt, sonst `x-real-ip` bzw. der letzte `x-forwarded-for`-Eintrag (`lib/client-ip.ts`) |
 | `DATABASE_URL` | Postgres mit PostGIS (lokal Docker, Cloud: Supabase-Connection-String; Pooler-tauglich, `prepare: false`) |
 | `AUTH_SECRET` | Auth.js-Secret (`npx auth secret`) |
 | `AUTH_TRUST_HOST` | `true` hinter Proxy/Tunnel/Vercel |
@@ -94,6 +95,8 @@ TEST_DATABASE_URL=postgres://tourenbuch:tourenbuch@localhost:5432/tourenbuch_tes
 3. `signIn`-Callback (`lib/auth.ts`) erlaubt nur bestehende Nutzer oder Adressen mit offener Einladung; beim ersten
    Login wird die Einladung atomar verbraucht. Nicht eingeladene Adressen sehen dieselbe „Postfach prüfen“-Seite,
    bekommen aber keine Mail (keine Konto-Enumeration).
+   Rate-Limit (ebenfalls im `signIn`-Callback, gilt für Formular und `POST /api/auth/signin/nodemailer`): 10 Anforderungen/h
+   je IP, 3 je Adresse/15 min; global max. 100 tatsächlich versendete Anmelde-Mails/Tag.
 4. Admins sind `users.is_admin = true` (erster Admin per `db:seed-admin`).
 
 ## Strava
@@ -140,7 +143,7 @@ Einrichtung (einmalig, manuell):
   max. 40 Fotos je Tour. Blobs unter `tours/<id>/photos/`; Auslieferung über `GET /api/photos/[id]` mit Rechteprüfung
   (Foto lesbar, wenn die Tour lesbar ist). Beim Löschen der Tour werden die Blobs mit entfernt.
 - **GPX-ZIP** (`/api/export/gpx.zip`): wie der CSV-Export mit denselben Filtern, nur sichtbare Touren mit Track,
-  höchstens 300, Dateinamen `datum-titel.gpx`.
+  höchstens 150, Dateinamen `datum-titel.gpx`.
 - **PWA / Offline**: handgeschriebener Service Worker `public/sw.js` (kein `@serwist/next`: das Plugin setzt Webpack
   voraus, der Build läuft mit Turbopack). Er wird nur in Produktion registriert. Statische Assets: cache-first. Seiten:
   network-first, zuletzt besuchte Seiten (max. 30) offline lesbar, sonst `/offline`. Kartenkacheln: max. 150 im Cache.

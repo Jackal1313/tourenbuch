@@ -16,8 +16,22 @@ import { db } from "./db";
 import { accounts, sessions, users, verificationTokens } from "./db/schema";
 import { consumeInvitesForEmail, hasOpenInviteForEmail } from "./db/repos/invites";
 import { getUserByEmail } from "./db/repos/users";
-import { normalizeEmail } from "./invite-token";
+import { normalizeEmail, normalizeLoginIdentifier } from "./invite-token";
 import { renderActionMail, sendMail } from "./mail";
+import { authUrlFromAppUrl, pinMagicLinkOrigin } from "./magic-link";
+import { clientIp, hit, hitAll } from "./rate-limit";
+
+// Host-Header-Poisoning verhindern: Ohne AUTH_URL baut Auth.js Links (Magic Link, Redirects) aus
+// `x-forwarded-host`/`host`. AUTH_URL wird daher immer aus APP_URL gesetzt (nur Origin, sonst
+// wuerde ein Pfad den basePath `/api/auth` aendern). Abweichende Werte werden ueberschrieben.
+{
+  const pinned = authUrlFromAppUrl(process.env.APP_URL);
+  const configured = process.env.AUTH_URL;
+  if (configured && configured !== pinned) {
+    console.warn(`[auth] AUTH_URL (${configured}) weicht von APP_URL ab und wird durch ${pinned} ersetzt.`);
+  }
+  process.env.AUTH_URL = pinned;
+}
 
 declare module "next-auth" {
   interface Session {
@@ -36,6 +50,23 @@ declare module "next-auth" {
 /** Ziel, wenn eine Anmeldung fuer eine nicht eingeladene Adresse angefordert wird.
  *  Bewusst dieselbe Seite wie bei Erfolg, damit nicht erkennbar ist, welche Adressen existieren. */
 const NOT_INVITED_REDIRECT = "/login/check-email";
+
+/**
+ * Missbrauchsschutz fuer Magic-Link-Anforderungen, gilt fuer BEIDE Wege (Server Action und
+ * `POST /api/auth/signin/nodemailer`), weil er im `signIn`-Callback sitzt. Bei Ueberschreitung
+ * gibt es dieselbe "E-Mail pruefen"-Seite, aber keine Mail (verraet nichts ueber Konten).
+ * Das globale Tageslimit (Mail-Kontingent) zaehlt nur tatsaechlich versendete Mails
+ * (`sendVerificationRequest`).
+ */
+async function loginRequestAllowed(address: string): Promise<boolean> {
+  const ip = await clientIp();
+  return hitAll([
+    { key: `login:ip:${ip}`, limit: 10, windowSec: 60 * 60 },
+    { key: `login:email:${address}`, limit: 3, windowSec: 15 * 60 },
+  ]);
+}
+
+const GLOBAL_MAIL_LIMIT = { key: "login:global", limit: 100, windowSec: 24 * 60 * 60 };
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: DrizzleAdapter(db, {
@@ -58,8 +89,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       server: { host: process.env.SMTP_HOST ?? "localhost", port: Number(process.env.SMTP_PORT ?? 25) },
       from: process.env.EMAIL_FROM,
       maxAge: 60 * 60, // Magic Link 1 Stunde gueltig
-      normalizeIdentifier: (identifier) => normalizeEmail(identifier),
-      async sendVerificationRequest({ identifier, url }) {
+      normalizeIdentifier: (identifier) => normalizeLoginIdentifier(identifier),
+      async sendVerificationRequest({ identifier, url: rawUrl }) {
+        if (!(await hit(GLOBAL_MAIL_LIMIT))) {
+          console.warn("[auth] globales Tageslimit fuer Anmelde-Mails erreicht, Mail nicht versendet");
+          return;
+        }
+        // Zusaetzlich zu AUTH_URL: Link hart auf APP_URL festnageln.
+        const url = pinMagicLinkOrigin(rawUrl, authUrlFromAppUrl(process.env.APP_URL));
         const { html, text } = renderActionMail({
           heading: "Anmelden beim Tourenbuch",
           intro: "Klicke auf den Button, um dich anzumelden. Der Link ist eine Stunde gültig und nur einmal verwendbar.",
@@ -74,6 +111,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signIn({ user, email }) {
       const address = user.email ? normalizeEmail(user.email) : null;
       if (!address) return false;
+      if (email?.verificationRequest && !(await loginRequestAllowed(address))) return NOT_INVITED_REDIRECT;
       const existing = await getUserByEmail(address);
       if (existing) return true;
 
