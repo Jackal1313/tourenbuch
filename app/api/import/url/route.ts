@@ -4,6 +4,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { matchImportedHutNames } from "@/lib/db/repos/huts";
 import { findOwnToursBySourceUrl } from "@/lib/db/repos/tours";
 import { ImportError, importFromUrl, toUrl, type ImportErrorCode } from "@/lib/importers";
 import { matchPeaks, type MatchedPeak } from "@/lib/importers/match-peaks";
@@ -20,6 +21,8 @@ export interface ImportUrlResponse {
   tour: ImportedTour;
   /** Gipfel mit OSM-Treffer (`osmId`/`ele`) bzw. nur Name. */
   peaks: MatchedPeak[];
+  /** Huetten laut Quelle; `ref` gesetzt, wenn eindeutig auf den Katalog abgebildet (nur Vorschlag). */
+  huts: { name: string; ref: string | null; hutName: string | null; ele: number | null }[];
   warnings: string[];
   /** Eigene Touren mit gleicher Quell-URL. */
   duplicates: { id: string; title: string; date: string | null }[];
@@ -78,6 +81,12 @@ export async function POST(req: Request) {
       importerLabel: result.importerLabel,
       tour: result.tour,
       peaks: matchPeaks(result.tour.peaks),
+      huts: (await matchImportedHutNames((result.tour.huts ?? []).map((h) => h.name))).map((m) => ({
+        name: m.name,
+        ref: m.hut?.ref ?? null,
+        hutName: m.hut?.name ?? null,
+        ele: m.hut?.ele ?? null,
+      })),
       warnings: result.warnings,
       duplicates,
     };

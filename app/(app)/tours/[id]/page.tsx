@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowDownIcon, ArrowUpIcon, CalendarPlusIcon, ClockIcon, DownloadIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CalendarPlusIcon, ClockIcon, DownloadIcon, HouseIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon } from "lucide-react";
 import { DeleteTourButton } from "@/components/tours/delete-tour-button";
 import { DifficultyBadge } from "@/components/tours/difficulty-badge";
 import { ChecklistCard } from "@/components/planning/checklist-card";
@@ -17,11 +17,13 @@ import { berlinTime, formatDateDE, formatDuration, todayBerlin } from "@/lib/dat
 import { formatDurationInput, kmInput } from "@/lib/plan-inputs";
 import { listChecklist, canUserEditChecklist } from "@/lib/db/repos/checklist";
 import { listInvitableUsers, listParticipants } from "@/lib/db/repos/participants";
+import { listTourHuts } from "@/lib/db/repos/tour-huts";
 import { getTourDetail, getTourShareGroups } from "@/lib/db/repos/tours";
 import { getWeather } from "@/lib/db/repos/weather";
 import { SCALES } from "@/lib/difficulty";
 import { formatKm, formatMeters } from "@/lib/format";
-import { TOUR_SOURCE_LABELS, TOUR_TYPE_LABELS, TOUR_VISIBILITY_LABELS } from "@/lib/labels";
+import { refToSlug } from "@/lib/hut-utils";
+import { HUT_STAY_KIND_LABELS, TOUR_SOURCE_LABELS, TOUR_TYPE_LABELS, TOUR_VISIBILITY_LABELS } from "@/lib/labels";
 import { getPeakById } from "@/lib/peaks";
 import { requireUser } from "@/lib/session";
 import { fetchWeather, pickWeatherLocation, selectWeatherEndpoint } from "@/lib/weather";
@@ -53,13 +55,14 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
   const { tour, peaks, difficulties, canEdit, isOwner, ownerName } = detail;
 
   const location = pickWeatherLocation(tour, peaks, (osmId) => getPeakById(osmId));
-  const [stored, participants, invitable, checklist, checklistAccess, shareGroups] = await Promise.all([
+  const [stored, participants, invitable, checklist, checklistAccess, shareGroups, tourHuts] = await Promise.all([
     getWeather(tour.id),
     listParticipants(user.id, tour.id),
     listInvitableUsers(user.id, tour.id),
     listChecklist(user.id, tour.id),
     canUserEditChecklist(user.id, tour.id),
     getTourShareGroups(user.id, tour.id),
+    listTourHuts(user.id, tour.id),
   ]);
   const isPlanned = tour.status === "planned";
 
@@ -220,6 +223,28 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
                 })}
               </ul>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {tourHuts.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Hütten</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2">
+              {tourHuts.map((h) => (
+                <li key={`${h.hutRef}-${h.kind}`} className="flex flex-wrap items-center gap-2">
+                  <HouseIcon className="size-4 shrink-0 text-latsche" aria-hidden />
+                  <Link href={`/huts/${refToSlug(h.hutRef)}`} className="font-medium underline-offset-2 hover:underline">
+                    {h.name}
+                  </Link>
+                  {h.ele ? <span className="text-sm text-muted-foreground tabular-nums">{h.ele} m</span> : null}
+                  <span className="rounded-full border px-2 text-xs text-muted-foreground">{HUT_STAY_KIND_LABELS[h.kind]}</span>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}

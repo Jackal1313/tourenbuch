@@ -1,4 +1,4 @@
-import type { DifficultyScale } from "@/lib/types";
+import type { DifficultyScale, HutStayKind } from "@/lib/types";
 
 export interface RouteDraft {
   routeId: string | null;
@@ -17,6 +17,25 @@ export interface PeakDraft {
   down: RouteDraft | null;
   /** Abstieg ueber eine andere Route erfassen. */
   showDown: boolean;
+}
+
+/** Huette im Tourformular. `date` leer = Tourdatum; `createVisit` = Besuch im Huettenbuch eintragen. */
+export interface HutDraft {
+  key: string;
+  ref: string;
+  name: string;
+  ele: number | null;
+  kind: HutStayKind;
+  date: string;
+  nights: number;
+  createVisit: boolean;
+}
+
+/** Huettenvorschlag (am Track gefunden oder aus einem Import erkannt). */
+export interface HutSuggestion {
+  ref: string;
+  name: string;
+  ele: number | null;
 }
 
 export interface DifficultyDraft {
@@ -45,6 +64,7 @@ export interface TourFormInitial {
   shareGroupIds: string[];
   difficulties: { scale: DifficultyScale; grade: string }[];
   peaks: Omit<PeakDraft, "key">[];
+  huts: Omit<HutDraft, "key">[];
   hasTrack: boolean;
   source: string;
 }

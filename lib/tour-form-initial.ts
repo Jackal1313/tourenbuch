@@ -2,6 +2,7 @@ import "server-only";
 import type { TourFormInitial } from "@/components/tours/form-types";
 import { berlinTime, formatDuration, todayBerlin } from "./dates";
 import { getRoutes } from "./db/repos/routes";
+import { listTourHutDrafts } from "./db/repos/tour-huts";
 import type { TourDetail } from "./db/repos/tours";
 
 export function emptyTourFormInitial(): TourFormInitial {
@@ -24,6 +25,7 @@ export function emptyTourFormInitial(): TourFormInitial {
     shareGroupIds: [],
     difficulties: [],
     peaks: [],
+    huts: [],
     hasTrack: false,
     source: "manual",
   };
@@ -58,6 +60,7 @@ export async function tourToFormInitial(d: TourDetail, shareGroupIds: string[] =
       showDown: Boolean(down),
     });
   }
+  const hutRows = await listTourHutDrafts(t.ownerId, t.id);
   return {
     id: t.id,
     title: t.title,
@@ -77,6 +80,16 @@ export async function tourToFormInitial(d: TourDetail, shareGroupIds: string[] =
     shareGroupIds,
     difficulties: d.difficulties,
     peaks,
+    huts: hutRows.map((h) => ({
+      ref: h.hutRef,
+      name: h.name,
+      ele: h.ele,
+      kind: h.kind,
+      // Besuchstag gleich Tourdatum: weiter dem Tourdatum folgen lassen
+      date: h.date && h.date !== t.date ? h.date : "",
+      nights: h.nights,
+      createVisit: h.createVisit,
+    })),
     hasTrack: Boolean(t.gpxKey || t.track),
     source: t.source,
   };

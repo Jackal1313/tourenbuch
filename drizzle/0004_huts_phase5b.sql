@@ -1,0 +1,1 @@
+CREATE INDEX "hut_visits_tour_idx" ON "hut_visits" USING btree ("tour_id");

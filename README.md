@@ -50,6 +50,7 @@ Siehe [`.env.example`](.env.example). Wichtig:
 | `JOBS_SECRET` | Bearer-Token für `POST /api/jobs/run` (≥ 16 Zeichen) |
 | `STORAGE_DRIVER` | Blob-Speicher: `s3` (Standard) oder `fs` (lokales Verzeichnis `STORAGE_FS_DIR`, Standard `./.data/blobs`; signierte URLs über `/api/blobs/…`, HMAC mit `AUTH_SECRET`) |
 | `S3_*` | S3-kompatibler Blob-Speicher für `STORAGE_DRIVER=s3` (MinIO lokal, Supabase Storage S3 in der Cloud): `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` |
+| `HUTRES_BASE_URL` | optional: Basis-URL einer eigenen Hutres-Instanz; Hütten mit Buchungsweg bekommen dann den Link „In Hutres öffnen“ |
 
 `.env.local` und alle anderen `.env*`-Dateien außer `.env.example` sind per `.gitignore` ausgeschlossen.
 
@@ -66,6 +67,7 @@ Siehe [`.env.example`](.env.example). Wichtig:
 | `npm run db:studio` | Drizzle Studio |
 | `npm run db:seed-admin` | Admin aus `ADMIN_EMAIL` anlegen/hochstufen |
 | `npm run docker:up` / `docker:down` | lokale Container |
+| `npm run data:huts` | Hüttenkatalog `data/huts.json.gz` neu bauen (Hutres-Export + OSM, siehe [`docs/hutres-export.md`](docs/hutres-export.md)) |
 
 DB-Integrationstests lokal:
 

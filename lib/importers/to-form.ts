@@ -52,6 +52,7 @@ export function importedToFormInitial(t: ImportedTour, peaks: PeakMatch[] = [], 
       down: null,
       showDown: false,
     })),
+    huts: [],
     hasTrack: false,
     source: "url",
   };

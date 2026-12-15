@@ -44,3 +44,6 @@ next-env.d.ts
 # lokale Daten
 /docker-data/
 /.data/
+
+# Hutres-Export (enthaelt Kontaktdaten Dritter, nicht committen)
+/data/hutres-export*.json

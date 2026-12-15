@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { berlinDate, berlinLocalToDate } from "@/lib/dates";
+import { hutExists } from "@/lib/db/repos/huts";
+import { visitNights, type TourHutWrite } from "@/lib/db/repos/tour-huts";
 import { deleteTour, getTourForEdit, saveTourWithRelations, type TourWrite } from "@/lib/db/repos/tours";
 import { planSnapshot } from "@/lib/plan";
 import { clearWeather, saveManualWeather } from "@/lib/db/repos/weather";
@@ -64,6 +66,19 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
   const startedAt: Date | null = input.startTime && date ? berlinLocalToDate(date, input.startTime) : trackStart;
   const endDate = input.endDate && date && input.endDate >= date ? input.endDate : null;
 
+  // Huetten: nur bekannte Eintraege; Besuche entstehen nur bei bestaetigter Auswahl und nicht fuer geplante Touren
+  const hutWrites: TourHutWrite[] = [];
+  for (const h of input.huts) {
+    if (!(await hutExists(h.ref))) return fail("Eine gewählte Hütte ist unbekannt. Bitte Auswahl prüfen.", { huts: "Eine gewählte Hütte ist unbekannt." });
+    hutWrites.push({
+      hutRef: h.ref as TourHutWrite["hutRef"],
+      kind: h.kind,
+      date: h.date ?? null,
+      nights: visitNights(h.kind, h.nights ?? (h.kind === "overnight" ? 1 : 0)),
+      createVisit: h.createVisit && input.status !== "planned",
+    });
+  }
+
   const id = existing?.id ?? randomUUID();
   const store = getBlobStore();
   const fields: TourWrite["fields"] = {
@@ -115,7 +130,7 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
     const saved = await saveTourWithRelations(
       user.id,
       existing?.id ?? null,
-      { fields, difficulties: input.difficulties, peaks: input.peaks, shareGroupIds: input.visibility === "groups" ? input.shareGroupIds : [] },
+      { fields, difficulties: input.difficulties, peaks: input.peaks, shareGroupIds: input.visibility === "groups" ? input.shareGroupIds : [], huts: hutWrites },
       id,
     );
     if (!saved) {
@@ -129,6 +144,7 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
     }
     revalidatePath("/tours");
     revalidatePath(`/tours/${saved.id}`);
+    revalidatePath("/huts");
     redirect(`/tours/${saved.id}`);
   } catch (e) {
     if (isRedirectError(e)) throw e;

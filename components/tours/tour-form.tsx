@@ -17,7 +17,8 @@ import { MAX_TRACK_BYTES } from "@/lib/tour-form";
 import { TOUR_STATUSES, TOUR_TYPES, TOUR_VISIBILITIES, type DifficultyScale, type TourType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { DifficultyEditor } from "./difficulty-editor";
-import { newKey, type DifficultyDraft, type PeakDraft, type TourFormInitial } from "./form-types";
+import { newKey, type DifficultyDraft, type HutDraft, type PeakDraft, type TourFormInitial } from "./form-types";
+import { HutEditor } from "./hut-editor";
 import { PeakEditor } from "./peak-editor";
 
 interface TrackPreview {
@@ -49,6 +50,8 @@ function Field({ label, htmlFor, error, hint, className, children }: { label: st
 export interface ImportSource {
   sourceUrl: string;
   gpx?: string;
+  /** Huetten laut Quelle; `ref` gesetzt = eindeutig im Katalog gefunden (nur Vorschlag). */
+  huts?: { name: string; ref: string | null; hutName: string | null; ele: number | null }[];
 }
 
 export function TourForm({ initial, importSource, groups = [] }: { initial: TourFormInitial; importSource?: ImportSource; groups?: { id: string; name: string }[] }) {
@@ -76,6 +79,7 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
   const [shareIds, setShareIds] = useState<string[]>(initial.shareGroupIds);
   const [rating, setRating] = useState<number | null>(initial.rating);
   const [peaks, setPeaks] = useState<PeakDraft[]>(() => initial.peaks.map((p) => ({ ...p, key: newKey() })));
+  const [huts, setHuts] = useState<HutDraft[]>(() => initial.huts.map((h) => ({ ...h, key: newKey() })));
   const [difficulties, setDifficulties] = useState<DifficultyDraft[]>(() =>
     initial.difficulties.length
       ? initial.difficulties.map((d) => ({ ...d, key: newKey() }))
@@ -168,6 +172,20 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
       down: p.showDown ? serializeRoute(p.down) : null,
     })),
   );
+  const hutsJson = JSON.stringify(
+    huts.map((h) => ({
+      ref: h.ref,
+      kind: h.kind,
+      date: h.date || null,
+      nights: h.kind === "overnight" ? h.nights : 0,
+      createVisit: h.createVisit && v.status !== "planned",
+    })),
+  );
+  const hutSuggestions = [
+    ...(preview?.huts ?? []).map((h) => ({ ref: h.ref, name: h.name, ele: h.ele })),
+    ...(importSource?.huts ?? []).flatMap((h) => (h.ref ? [{ ref: h.ref, name: h.hutName ?? h.name, ele: h.ele }] : [])),
+  ].filter((h, i, all) => all.findIndex((x) => x.ref === h.ref) === i);
+  const unmatchedHuts = (importSource?.huts ?? []).filter((h) => !h.ref).map((h) => h.name);
   const difficultiesJson = JSON.stringify(difficulties.filter((d) => d.grade.trim()).map(({ scale, grade }) => ({ scale, grade: grade.trim() })));
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -208,7 +226,7 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
             </Label>
             <Input id="track" name="track" type="file" accept=".gpx,.fit,.gz,application/gpx+xml" onChange={(e) => onFile(e.target.files?.[0])} aria-invalid={Boolean(fileError || errors.track) || undefined} />
             <p className="mt-1.5 text-xs text-muted-foreground">
-              Optional, bis 15 MB. Strecke, Höhenmeter, Dauer und Gipfelvorschläge werden aus der Datei übernommen; du kannst alles danach ändern.
+              Optional, bis 15 MB. Strecke, Höhenmeter, Dauer, Gipfel- und Hüttenvorschläge werden aus der Datei übernommen; du kannst alles danach ändern.
             </p>
           </div>
           {parsing && (
@@ -222,19 +240,6 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
               <p className="flex items-center gap-2 font-medium">
                 <FileUpIcon className="size-4 text-latsche" aria-hidden /> Track gelesen ({preview.pointCount} Punkte nach Vereinfachung). Die Werte unten wurden übernommen.
               </p>
-              {preview.huts.length > 0 && (
-                <div>
-                  <p className="text-muted-foreground">Hütten am Weg (Vorschlag, wird noch nicht gespeichert):</p>
-                  <ul className="mt-1 list-inside list-disc">
-                    {preview.huts.map((h) => (
-                      <li key={h.ref}>
-                        {h.name}
-                        {h.ele ? ` (${h.ele} m)` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </div>
           )}
           {initial.id && initial.hasTrack && !preview && (
@@ -356,6 +361,16 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
         <CardContent>
           <PeakEditor value={peaks} onChange={setPeaks} onApplyDifficulty={applyDifficulty} suggestions={preview?.peaks ?? []} error={errors.peaks} />
           <input type="hidden" name="peaks" value={peaksJson} />
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-visible">
+        <CardHeader>
+          <CardTitle>Hütten</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <HutEditor value={huts} onChange={setHuts} suggestions={hutSuggestions} unmatched={unmatchedHuts} status={v.status} tourDate={v.date} error={errors.huts} />
+          <input type="hidden" name="huts" value={hutsJson} />
         </CardContent>
       </Card>
 

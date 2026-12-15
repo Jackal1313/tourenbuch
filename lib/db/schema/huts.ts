@@ -58,7 +58,12 @@ export const hutVisits = pgTable(
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("hut_visits_user_idx").on(t.userId), index("hut_visits_hut_idx").on(t.hutRef)],
+  (t) => [
+    index("hut_visits_user_idx").on(t.userId),
+    index("hut_visits_hut_idx").on(t.hutRef),
+    // Besuche einer Tour (Abgleich beim Speichern, Sichtbarkeit ueber die Tour)
+    index("hut_visits_tour_idx").on(t.tourId),
+  ],
 );
 
 /** Lokale Korrekturen/Ergaenzungen am Katalog; ueberleben jede Katalog-Aktualisierung. */
