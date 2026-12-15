@@ -27,6 +27,8 @@ export const stravaAccounts = pgTable("strava_accounts", {
   /** Naechste Seite fuer die Erstbefuellung (`/athlete/activities`, 200 je Seite). */
   backfillPage: integer("backfill_page").notNull().default(1),
   backfillDone: boolean("backfill_done").notNull().default(false),
+  /** Token-Refresh endgueltig fehlgeschlagen (widerrufen o. Ae.): Nutzer muss neu verbinden. */
+  reauthRequired: boolean("reauth_required").notNull().default(false),
   connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
@@ -53,6 +55,12 @@ export const stravaInbox = pgTable(
     summaryPolyline: text("summary_polyline"),
     state: stravaInboxStateEnum("state").notNull().default("pending"),
     tourId: uuid("tour_id").references(() => tours.id, { onDelete: "set null" }),
+    /** Letzter Fehler beim Import (Streams/Tour anlegen); Zeile steht dann wieder auf `pending`. */
+    importError: text("import_error"),
+    /** Aktivitaet wurde in Strava nach dem Import geaendert (Webhook); Tour bleibt unveraendert. */
+    remoteUpdatedAt: timestamp("remote_updated_at", { withTimezone: true }),
+    /** Aktivitaet wurde in Strava geloescht (Webhook); importierte Tour bleibt erhalten. */
+    remoteDeletedAt: timestamp("remote_deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()

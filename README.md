@@ -48,6 +48,9 @@ Siehe [`.env.example`](.env.example). Wichtig:
 | `ADMIN_EMAIL` | erster Admin für `npm run db:seed-admin` (nur in `.env.local` bzw. Hosting-Env) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Mailversand. Lokal Mailpit; Prod z. B. Resend SMTP (`smtp.resend.com`, 465, secure, User `resend`, Passwort = API-Key) |
 | `JOBS_SECRET` | Bearer-Token für `POST /api/jobs/run` (≥ 16 Zeichen) |
+| `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` | Strava-OAuth-App (siehe [Strava](#strava)) |
+| `STRAVA_WEBHOOK_VERIFY_TOKEN` | frei gewähltes Geheimnis für die Webhook-Subscription; optional `STRAVA_WEBHOOK_SUBSCRIPTION_ID` |
+| `STRAVA_TOKEN_KEY` | optional: 32 Byte (base64/hex, `openssl rand -base64 32`) für die AES-256-GCM-Verschlüsselung der Strava-Tokens; ohne Wert per HKDF aus `AUTH_SECRET` abgeleitet. Schlüsselwechsel ⇒ alle Nutzer müssen Strava neu verbinden |
 | `STORAGE_DRIVER` | Blob-Speicher: `s3` (Standard) oder `fs` (lokales Verzeichnis `STORAGE_FS_DIR`, Standard `./.data/blobs`; signierte URLs über `/api/blobs/…`, HMAC mit `AUTH_SECRET`) |
 | `S3_*` | S3-kompatibler Blob-Speicher für `STORAGE_DRIVER=s3` (MinIO lokal, Supabase Storage S3 in der Cloud): `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` |
 
@@ -91,6 +94,39 @@ TEST_DATABASE_URL=postgres://tourenbuch:tourenbuch@localhost:5432/tourenbuch_tes
    bekommen aber keine Mail (keine Konto-Enumeration).
 4. Admins sind `users.is_admin = true` (erster Admin per `db:seed-admin`).
 
+## Strava
+
+Ablauf: **Einstellungen → Strava** (`/settings/strava`) verbinden (OAuth, Scope `activity:read_all`) → Job
+`strava.backfill` lädt `/athlete/activities` seitenweise (200/Seite, wiederaufnehmbar über `backfill_page`) **nur in den
+Eingang** → `/strava/inbox`: Auswahl (Checkboxen, „Alle auswählen“ für den aktuellen Filter, Shift-Klick für Bereiche),
+Tourtyp/Sichtbarkeit für die Auswahl, „Ins Tourenbuch“ / „Ignorieren“ / „Zurückholen“ → je bestätigter Aktivität Job
+`strava.fetchStreams` (Streams → Tour wie GPX-Import, Gipfel am Track, Wetter-Job). Ohne Streams (manuelle Aktivität)
+entsteht eine Tour aus den Übersichtsdaten. Nichts landet ohne Bestätigung in `tours`.
+
+- **Tokens** nur verschlüsselt (AES-256-GCM, Kontext je Nutzer/Feld), Refresh 10 min vor Ablauf. Scheitert der Refresh,
+  wird die Verbindung als „neu verbinden nötig“ markiert; nach dem Neuverbinden laufen Erstbefüllung und offene Importe
+  weiter. „Trennen“ widerruft bei Strava (`/oauth/deauthorize`) und löscht die Tokens; Eingang und Touren bleiben.
+- **Rate-Limit** (gilt je Strava-App): `X-RateLimit-*`/`X-ReadRateLimit-*` werden nach jeder Antwort in `rate_limits`
+  (`strava:15m`, `strava:day`, Promille) gespeichert; ab 80 % bzw. bei 429 wird der Job per `JobDeferError` bis zum
+  nächsten Fenster verschoben (ohne Fehlversuch). Andere Fehler: Backoff der Job-Queue.
+- **Webhook** `/api/strava/webhook`: GET validiert `hub.verify_token`, POST antwortet sofort und reiht
+  `strava.webhookEvent` ein (nur für verbundene Athleten). Da Strava-Ereignisse nicht signiert sind, prüft der Job jedes
+  Ereignis bei Strava gegen (Aktivität abrufen bzw. Token testen): neu → `pending`; geändert → Eingangszeile
+  aktualisiert, importierte Tour bleibt unverändert (Hinweis „In Strava geändert“); gelöscht → Eingangszeile entfernt
+  bzw. bei importierten nur markiert; Deauthorize → Tokens gelöscht.
+
+Einrichtung (einmalig, manuell):
+
+1. Strava-App unter <https://www.strava.com/settings/api> anlegen, **Authorization Callback Domain** = Host von `APP_URL`
+   (Produktion: `tourenbuch.tmodenbach.de`, lokal `localhost`). Client-ID/Secret als `STRAVA_CLIENT_ID`/`_SECRET` setzen.
+2. `STRAVA_WEBHOOK_VERIFY_TOKEN` setzen, App deployen, dann `npx tsx scripts/strava-subscribe.ts` (mit den
+   Produktionswerten, z. B. `ENV_FILE=.env.production.local`) – legt die Subscription auf `$APP_URL/api/strava/webhook` an
+   (`--list`, `--delete <id>`). Pro Strava-App ist genau eine Subscription möglich.
+3. **Athleten-Limit:** Neue Strava-API-Apps erlauben nur **1 verbundenen Athleten**. Für bis zu 5 Nutzer im
+   Strava-Developer-Bereich eine Erhöhung beantragen (Formular „Developer Program“).
+4. Ohne Cron dauern große Erstbefüllungen/Importe länger: Jobs laufen nach jeder Aktion kurz an und sonst über
+   `POST /api/jobs/run` (alle 15 min).
+
 ## Architektur
 
 **Portabel:** Supabase wird nur als Postgres-Host (+ S3-API für Dateien) genutzt – keine supabase-js-Abfragen, keine
@@ -104,6 +140,8 @@ app/
   (app)/admin/invites                                           Admin (Layout ruft requireAdmin())
   api/auth/[...nextauth]   Auth.js
   api/jobs/run             Job-Runner (Bearer JOBS_SECRET) + Keep-alive
+  api/strava/{connect,callback,webhook}   Strava-OAuth und -Webhook
+  (app)/strava/inbox, (app)/settings/strava  Strava-Eingang und -Einstellungen
 components/ui/             shadcn/ui
 components/app-shell/      Header, Navigation (nav-items.ts), Benutzer-Menü
 lib/
@@ -116,6 +154,7 @@ lib/
   invites.ts, invite-token.ts, mail.ts, env.ts
   db/             Client, Schema, PostGIS-Typen, repos/ (Datenzugriff nur hierüber)
   jobs/           Queue, Registry, Runner, Handler
+  strava/         OAuth/Tokens (verschlüsselt), API-Client + Rate-Limit, Import, Webhook
 drizzle/          Migrationen
 scripts/          migrate.ts, seed-admin.ts, fix-geography-sql.mjs
 tests/unit, tests/integration

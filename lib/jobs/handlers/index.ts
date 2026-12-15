@@ -6,3 +6,4 @@
  */
 import "./system";
 import "./weather";
+import "./strava";

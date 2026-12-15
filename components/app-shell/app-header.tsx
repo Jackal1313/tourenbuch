@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ShieldIcon } from "lucide-react";
+import { StravaInboxBadge } from "@/components/strava/inbox-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import type { SessionUser } from "@/lib/types";
@@ -22,6 +23,7 @@ export function AppHeader({ user }: { user: SessionUser }) {
               </Link>
             </Button>
           )}
+          <StravaInboxBadge userId={user.id} />
           <ThemeToggle />
           <UserMenu label={label} email={user.email} isAdmin={user.isAdmin} />
         </div>
