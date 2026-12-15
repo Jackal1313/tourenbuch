@@ -5,15 +5,14 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { markDoneAction } from "@/app/(app)/tours/mark-done-actions";
+import { CompanionEditor, useCompanionOptions } from "@/components/tours/companion-editor";
 import { Button } from "@/components/ui/button";
 import { DateInputDE } from "@/components/ui/de-date-time-input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { chipsToInput, type CompanionChip } from "@/lib/companions";
 
-/**
- * Idee als gemacht eintragen: Datum (nicht in der Zukunft) und "abgebrochen".
- * Die Begleitung ergaenzt der Besitzer danach auf der Tour (eigener Editor folgt).
- */
+/** Idee als gemacht eintragen: Datum (nicht in der Zukunft), "abgebrochen" und Begleitung. */
 export function MarkDoneDialog({
   tourId,
   tourTitle,
@@ -32,6 +31,8 @@ export function MarkDoneDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [companions, setCompanions] = useState<CompanionChip[]>([]);
+  const options = useCompanionOptions(open);
   const [pending, start] = useTransition();
   const router = useRouter();
   const initial = defaultDate && defaultDate <= today ? defaultDate : today;
@@ -43,7 +44,7 @@ export function MarkDoneDialog({
     const aborted = fd.get("aborted") === "on";
     setError(null);
     start(async () => {
-      const res = await markDoneAction(tourId, { date, aborted });
+      const res = await markDoneAction(tourId, { date, aborted, companions: chipsToInput(companions) });
       if (res.status === "error") {
         setError(res.message);
         return;
@@ -61,11 +62,11 @@ export function MarkDoneDialog({
           <CheckCircle2Icon aria-hidden /> Als gemacht eintragen
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Als gemacht eintragen</DialogTitle>
           <DialogDescription>
-            „{tourTitle}“ wird zur gemachten Tour. Das Wetter am Tourtag wird automatisch geholt. Begleitung und Fotos kannst du danach ergänzen.
+            „{tourTitle}“ wird zur gemachten Tour. Das Wetter am Tourtag wird automatisch geholt. Fotos kannst du danach ergänzen.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
@@ -77,6 +78,10 @@ export function MarkDoneDialog({
             <input type="checkbox" name="aborted" className="size-4 accent-[var(--primary)]" />
             Abgebrochen (z. B. Umkehr vor dem Gipfel)
           </label>
+          <div className="space-y-1.5">
+            <Label>Begleitung</Label>
+            <CompanionEditor value={companions} onChange={setCompanions} options={options} idPrefix={`md-companion-${tourId}`} disabled={pending} />
+          </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

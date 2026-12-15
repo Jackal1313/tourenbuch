@@ -1,6 +1,7 @@
 import "server-only";
 import type { TourFormInitial } from "@/components/tours/form-types";
 import { berlinTime, formatDuration, todayBerlin } from "./dates";
+import { listTourCompanions } from "./db/repos/companions";
 import { getRoutes } from "./db/repos/routes";
 import { listTourHutDrafts } from "./db/repos/tour-huts";
 import type { TourDetail } from "./db/repos/tours";
@@ -27,6 +28,7 @@ export function emptyTourFormInitial(status: TourFormInitial["status"] = "done")
     difficulties: [],
     peaks: [],
     huts: [],
+    companions: [],
     hasTrack: false,
     source: "manual",
   };
@@ -62,6 +64,7 @@ export async function tourToFormInitial(d: TourDetail): Promise<TourFormInitial>
     });
   }
   const hutRows = await listTourHutDrafts(t.ownerId, t.id);
+  const companions = await listTourCompanions(t.ownerId, t.id);
   return {
     id: t.id,
     title: t.title,
@@ -91,6 +94,7 @@ export async function tourToFormInitial(d: TourDetail): Promise<TourFormInitial>
       nights: h.nights,
       createVisit: h.createVisit,
     })),
+    companions: companions.map((c) => ({ userId: c.userId, name: c.name })),
     hasTrack: Boolean(t.gpxKey || t.track),
     source: t.source,
   };

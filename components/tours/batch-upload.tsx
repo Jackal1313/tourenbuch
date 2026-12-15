@@ -6,6 +6,7 @@ import { FileUpIcon, LoaderCircleIcon, UploadIcon } from "lucide-react";
 import { findDuplicatesAction, saveBatchAction } from "@/app/(app)/tours/add/actions";
 import { Button } from "@/components/ui/button";
 import { firstInvalidDeInput } from "@/components/ui/de-date-time-input";
+import { chipsToInput } from "@/lib/companions";
 import {
   checkBatchFile,
   findBatchInternalDuplicates,
@@ -14,6 +15,7 @@ import {
   suggestTitle,
   type BatchKind,
 } from "@/lib/batch-import";
+import { useCompanionOptions } from "./companion-editor";
 import { newKey } from "./form-types";
 import { BatchReviewRow, distanceMOf, rowProblem, type BatchPreview, type BatchRowData } from "./batch-review-row";
 
@@ -28,6 +30,7 @@ export function BatchUpload({ kind }: { kind: BatchKind }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState<{ done: number; total: number } | null>(null);
+  const companionOptions = useCompanionOptions(kind === "done" && rows.length > 0);
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -83,6 +86,7 @@ export function BatchUpload({ kind }: { kind: BatchKind }) {
         type: "mountain_hike",
         pickedPeaks: [],
         pickedHuts: [],
+        companions: [],
         serverDuplicates: [],
       };
     });
@@ -157,6 +161,7 @@ export function BatchUpload({ kind }: { kind: BatchKind }) {
         type: r.type,
         peaks: p.peaks.filter((x) => r.pickedPeaks.includes(x.osmId)).map((x) => ({ osmId: x.osmId, name: x.name, ele: x.ele })),
         huts: p.huts.filter((h) => r.pickedHuts.includes(h.ref)).map((h) => ({ ref: h.ref })),
+        companions: kind === "done" ? chipsToInput(r.companions) : [],
       };
       const fd = new FormData();
       fd.set("kind", kind);
@@ -233,6 +238,10 @@ export function BatchUpload({ kind }: { kind: BatchKind }) {
                 internalDuplicates={(internal.get(r.key) ?? []).map(titleOf)}
                 onChange={(p) => patch(r.key, p)}
                 onRemove={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                options={companionOptions}
+                onApplyCompanionsToAll={() =>
+                  setRows((rs) => rs.map((x) => (x.key !== r.key && (x.state === "ready" || x.state === "failed") ? { ...x, companions: r.companions } : x)))
+                }
               />
             ))}
           </ul>

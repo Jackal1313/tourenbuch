@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { AlertTriangleIcon, CheckCircle2Icon, LoaderCircleIcon, XCircleIcon } from "lucide-react";
+import { CompanionEditor } from "@/components/tours/companion-editor";
+import { Button } from "@/components/ui/button";
 import { DateInputDE } from "@/components/ui/de-date-time-input";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import type { CompanionChip, CompanionOptions } from "@/lib/companions";
 import { formatDateDE, formatDuration } from "@/lib/dates";
 import { TOUR_TYPE_LABELS } from "@/lib/labels";
 import { TOUR_TYPES, type TourType } from "@/lib/types";
@@ -40,6 +43,8 @@ export interface BatchRowData {
   type: TourType;
   pickedPeaks: number[];
   pickedHuts: string[];
+  /** Begleitung (nur bei gemachten Touren). */
+  companions: CompanionChip[];
   /** Dubletten aus der Datenbank (Server-Abfrage). */
   serverDuplicates: { id: string; title: string; date: string | null }[];
   /** Schluessel (Datum|Distanz) der letzten Dublettenabfrage. */
@@ -84,6 +89,8 @@ export function BatchReviewRow({
   onChange,
   onRemove,
   disabled,
+  options,
+  onApplyCompanionsToAll,
 }: {
   row: BatchRowData;
   kind: BatchKind;
@@ -92,6 +99,10 @@ export function BatchReviewRow({
   onChange: (patch: Partial<BatchRowData>) => void;
   onRemove: () => void;
   disabled: boolean;
+  /** Auswahl fuer die Begleitung (einmal je Durchgang geladen; null = laedt). */
+  options?: CompanionOptions | null;
+  /** Begleitung dieser Zeile fuer alle anderen bearbeitbaren Zeilen uebernehmen. */
+  onApplyCompanionsToAll?: () => void;
 }) {
   const p = row.preview;
   const problem = row.selected ? rowProblem(row, kind) : null;
@@ -223,6 +234,24 @@ export function BatchReviewRow({
                   {h.name}
                 </Chip>
               ))}
+            </div>
+          )}
+
+          {kind === "done" && (
+            <div className="space-y-2 rounded-lg border border-dashed p-2.5">
+              <p className="text-xs text-muted-foreground">Begleitung (optional)</p>
+              <CompanionEditor
+                value={row.companions}
+                onChange={(companions) => onChange({ companions })}
+                options={options ?? null}
+                disabled={!editable}
+                idPrefix={`bc-${row.key}`}
+              />
+              {onApplyCompanionsToAll && row.companions.length > 0 && editable && (
+                <Button type="button" variant="outline" size="sm" onClick={onApplyCompanionsToAll} aria-label={`Begleitung von ${row.file.name} für alle übernehmen`}>
+                  Für alle übernehmen
+                </Button>
+              )}
             </div>
           )}
 

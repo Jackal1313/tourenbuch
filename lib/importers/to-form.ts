@@ -64,6 +64,7 @@ export function importedToFormInitial(
       showDown: false,
     })),
     huts: [],
+    companions: [],
     hasTrack: false,
     source: "url",
   };

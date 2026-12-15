@@ -11,12 +11,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { chipsToInput } from "@/lib/companions";
 import { formatDuration } from "@/lib/dates";
 import { DEFAULT_SCALE_FOR_TYPE } from "@/lib/difficulty";
 import { TOUR_STATUS_LABELS, TOUR_TYPE_LABELS, TOUR_VISIBILITY_LABELS } from "@/lib/labels";
 import { MAX_TRACK_BYTES } from "@/lib/tour-form";
 import { TOUR_STATUSES, TOUR_TYPES, TOUR_VISIBILITIES, type DifficultyScale, type TourType } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { CompanionEditor, useCompanionOptions } from "./companion-editor";
 import { DifficultyEditor } from "./difficulty-editor";
 import { newKey, type DifficultyDraft, type HutDraft, type PeakDraft, type TourFormInitial } from "./form-types";
 import { HutEditor } from "./hut-editor";
@@ -81,6 +83,8 @@ export function TourForm({ initial, importSource }: { initial: TourFormInitial; 
   const [rating, setRating] = useState<number | null>(initial.rating);
   const [peaks, setPeaks] = useState<PeakDraft[]>(() => initial.peaks.map((p) => ({ ...p, key: newKey() })));
   const [huts, setHuts] = useState<HutDraft[]>(() => initial.huts.map((h) => ({ ...h, key: newKey() })));
+  const [companions, setCompanions] = useState(initial.companions);
+  const companionOptions = useCompanionOptions(v.status === "done");
   const [difficulties, setDifficulties] = useState<DifficultyDraft[]>(() =>
     initial.difficulties.length
       ? initial.difficulties.map((d) => ({ ...d, key: newKey() }))
@@ -372,6 +376,22 @@ export function TourForm({ initial, importSource }: { initial: TourFormInitial; 
           <input type="hidden" name="difficulties" value={difficultiesJson} />
         </CardContent>
       </Card>
+
+      {v.status === "done" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Begleitung</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              App-Nutzer erhalten automatisch Lesezugriff auf diese Tour und sehen sie unter „Geteilt mit mir“. Namen ohne Konto sind nur eine Notiz.
+            </p>
+            <CompanionEditor value={companions} onChange={setCompanions} options={companionOptions} idPrefix="tour-companion" />
+            <input type="hidden" name="companions" value={JSON.stringify(chipsToInput(companions))} />
+            {errors.companions && <p className="text-sm text-destructive">{errors.companions}</p>}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

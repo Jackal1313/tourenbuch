@@ -98,3 +98,18 @@ describe("Zeilenvalidierung", () => {
     expect(validateBatchRow("done", null)).toMatchObject({ ok: false });
   });
 });
+
+describe("Mehrfach-Import: Begleitung je Zeile", () => {
+  const baseRow = { title: "Tour", date: "2026-07-01", type: "mountain_hike" };
+  it("uebernimmt bereinigte Begleitung", () => {
+    const r = validateBatchRow("done", { ...baseRow, companions: [{ userId: "u1" }, { name: " Karl " }, { name: "KARL" }, { bad: true }] });
+    expect(r).toMatchObject({ ok: true, row: { companions: [{ userId: "u1" }, { name: "Karl" }] } });
+  });
+  it("ohne Feld: leere Begleitung", () => {
+    expect(validateBatchRow("done", baseRow)).toMatchObject({ ok: true, row: { companions: [] } });
+  });
+  it("lehnt zu viele Eintraege oder falsche Form ab", () => {
+    expect(validateBatchRow("done", { ...baseRow, companions: Array.from({ length: 40 }, (_, i) => ({ name: "P" + i })) }).ok).toBe(false);
+    expect(validateBatchRow("done", { ...baseRow, companions: "Karl" }).ok).toBe(false);
+  });
+});

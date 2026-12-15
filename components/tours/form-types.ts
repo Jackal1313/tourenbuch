@@ -1,3 +1,4 @@
+import type { CompanionChip } from "@/lib/companions";
 import type { DifficultyScale, HutStayKind, TourStatus, TourVisibility } from "@/lib/types";
 
 export interface RouteDraft {
@@ -65,6 +66,8 @@ export interface TourFormInitial {
   difficulties: { scale: DifficultyScale; grade: string }[];
   peaks: Omit<PeakDraft, "key">[];
   huts: Omit<HutDraft, "key">[];
+  /** Begleitung (App-Nutzer mit Anzeigename, Freitext-Namen). */
+  companions: CompanionChip[];
   hasTrack: boolean;
   source: string;
 }

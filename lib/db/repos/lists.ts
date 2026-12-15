@@ -245,6 +245,18 @@ export async function reorderList(ownerId: string, listId: string, tourIds: read
   });
 }
 
+/** Fuer `viewerId` lesbare Listen, in denen die Tour steht (Chips an der Tour). */
+export async function listListsForTour(viewerId: string, tourId: string): Promise<{ id: string; name: string; isOwner: boolean }[]> {
+  if (!isUuid(tourId)) return [];
+  const rows = await db
+    .select({ id: tourLists.id, name: tourLists.name, ownerId: tourLists.ownerId })
+    .from(tourListItems)
+    .innerJoin(tourLists, eq(tourLists.id, tourListItems.listId))
+    .where(and(eq(tourListItems.tourId, tourId), listReadableBy(viewerId)))
+    .orderBy(asc(tourLists.name));
+  return rows.map((r) => ({ id: r.id, name: r.name, isOwner: r.ownerId === viewerId }));
+}
+
 /** Eigene Listen mit Markierung, ob die Tour darin steht ("Zu Liste hinzufuegen" an der Tour). */
 export async function listOwnListsForTour(ownerId: string, tourId: string): Promise<{ id: string; name: string; contains: boolean }[]> {
   const lists = await db

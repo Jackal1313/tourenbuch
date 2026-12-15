@@ -4,6 +4,7 @@
  * in ein geprueftes `TourInput` mit DB-Einheiten (m, s).
  */
 import { z } from "zod";
+import { parseCompanionJson, type CompanionInput } from "./companions";
 import { isIsoDate, parseDuration } from "./dates";
 import { rawDateErrorForPrefix, rawInputError } from "./de-date-input";
 import { isValidGrade } from "./difficulty";
@@ -128,9 +129,11 @@ export interface TourInput {
   difficulties: z.infer<typeof difficultySchema>[];
   peaks: z.infer<typeof peakInputSchema>[];
   huts: z.infer<typeof hutInputSchema>[];
+  /** Begleitung (nur bei gemachten Touren sinnvoll; die Action ignoriert sie sonst). */
+  companions: CompanionInput[];
 }
 
-export function toTourInput(v: TourFormValues): TourInput {
+export function toTourInput(v: TourFormValues, companions: CompanionInput[] = []): TourInput {
   return {
     title: v.title,
     status: v.status,
@@ -150,6 +153,7 @@ export function toTourInput(v: TourFormValues): TourInput {
     difficulties: v.difficulties,
     peaks: v.peaks,
     huts: v.huts,
+    companions,
   };
 }
 
@@ -210,10 +214,13 @@ export function parseTourFormData(formData: FormData): ParseResult {
   }
   const hutDateError = rawDateErrorForPrefix(formData, "hutdate-");
   if (hutDateError) rawErrors.huts = `Hütten: ${hutDateError}`;
+  const companionsRaw = formData.get("companions");
+  const companions = parseCompanionJson(typeof companionsRaw === "string" ? companionsRaw : null);
+  if (companions === null) rawErrors.companions = "Die Begleitung konnte nicht gelesen werden.";
   const parsed = tourFormSchema.safeParse(raw);
   if (!parsed.success || Object.keys(rawErrors).length) {
     const fieldErrors = { ...(parsed.success ? {} : fieldErrorsFromZod(parsed.error)), ...rawErrors };
     return { ok: false, message: Object.values(fieldErrors)[0] ?? "Bitte die Eingaben prüfen.", fieldErrors };
   }
-  return { ok: true, input: toTourInput(parsed.data) };
+  return { ok: true, input: toTourInput(parsed.data, companions ?? []) };
 }

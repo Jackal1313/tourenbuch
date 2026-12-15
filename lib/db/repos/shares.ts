@@ -115,3 +115,24 @@ export async function setVisibility(ownerId: string, target: ShareTarget, visibi
     .returning({ id: tourLists.id });
   return rows.length > 0;
 }
+
+export interface ShareState {
+  visibility: TourVisibility;
+  /** Einzeln freigegebene Nutzer. */
+  users: PublicUser[];
+  /** Alle anderen App-Nutzer (Auswahl im Teilen-Dialog). */
+  candidates: PublicUser[];
+}
+
+/** Aktueller Freigabe-Zustand einer eigenen Tour/Liste fuer den Teilen-Dialog; null = nicht gefunden/nicht Besitzer. */
+export async function getShareState(ownerId: string, target: ShareTarget): Promise<ShareState | null> {
+  if (!(await ownsTarget(db, ownerId, target))) return null;
+  const [visRow, shared, candidates] = await Promise.all([
+    target.kind === "tour"
+      ? db.select({ v: tours.visibility }).from(tours).where(eq(tours.id, target.id)).limit(1)
+      : db.select({ v: tourLists.visibility }).from(tourLists).where(eq(tourLists.id, target.id)).limit(1),
+    getUserShares(ownerId, target),
+    listShareCandidates(ownerId),
+  ]);
+  return { visibility: visRow[0]?.v ?? "private", users: shared ?? [], candidates };
+}

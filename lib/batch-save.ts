@@ -66,6 +66,8 @@ async function saveOne(userId: string, kind: BatchKind, item: BatchSaveItem, row
     difficulties: [],
     peaks: row.peaks.map((p) => ({ osmId: p.osmId ?? null, name: p.name, ele: p.ele ?? null })),
     huts: row.huts.map((h) => ({ hutRef: h.ref as HutRef, kind: "stop" as const, date: null, nights: 0, createVisit: false })),
+    // Begleitung nur bei gemachten Touren
+    companions: kind === "done" ? row.companions : undefined,
   };
 
   await store.put(blobKey.gpx(id), processed.gpxGz, "application/gzip");

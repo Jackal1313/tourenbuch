@@ -127,7 +127,14 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
     const saved = await saveTourWithRelations(
       user.id,
       existing?.id ?? null,
-      { fields, difficulties: input.difficulties, peaks: input.peaks, huts: hutWrites },
+      {
+        fields,
+        difficulties: input.difficulties,
+        peaks: input.peaks,
+        huts: hutWrites,
+        // Begleitung nur bei gemachten Touren; bei Ideen bleibt sie unveraendert
+        companions: input.status === "done" ? input.companions : undefined,
+      },
       id,
     );
     if (!saved) {

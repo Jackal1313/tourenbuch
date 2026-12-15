@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowDownIcon, ArrowUpIcon, ClockIcon, DownloadIcon, HouseIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ClockIcon, DownloadIcon, HouseIcon, ListIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon, TriangleAlertIcon } from "lucide-react";
+import { AddToListPopover } from "@/components/lists/add-to-list-popover";
+import { ShareDialog } from "@/components/share/share-dialog";
+import { CompanionsCard } from "@/components/tours/companions-card";
 import { DeleteTourButton } from "@/components/tours/delete-tour-button";
 import { DifficultyBadge } from "@/components/tours/difficulty-badge";
 import { ChecklistCard } from "@/components/tours/checklist-card";
@@ -16,6 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { berlinDate as berlinDateOf, berlinTime, formatDateDE, formatDuration, todayBerlin } from "@/lib/dates";
 import { listChecklist, canUserEditChecklist } from "@/lib/db/repos/checklist";
 import { listTourCompanions } from "@/lib/db/repos/companions";
+import { listListsForTour, listOwnListsForTour } from "@/lib/db/repos/lists";
 import { listTourPhotos } from "@/lib/db/repos/photos";
 import { getInboxForTour } from "@/lib/db/repos/strava";
 import { getHutSuggestions, listTourHuts } from "@/lib/db/repos/tour-huts";
@@ -56,9 +60,11 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
   const { tour, peaks, difficulties, canEdit, isOwner, ownerName } = detail;
 
   const location = pickWeatherLocation(tour, peaks, (osmId) => getPeakById(osmId));
-  const [stored, companions, checklist, checklistAccess, tourHuts, photos, hutSuggestions, stravaInbox] = await Promise.all([
+  const [stored, companions, memberLists, ownLists, checklist, checklistAccess, tourHuts, photos, hutSuggestions, stravaInbox] = await Promise.all([
     getWeather(tour.id),
     listTourCompanions(user.id, tour.id),
+    listListsForTour(user.id, tour.id),
+    isOwner ? listOwnListsForTour(user.id, tour.id) : Promise.resolve(null),
     listChecklist(user.id, tour.id),
     canUserEditChecklist(user.id, tour.id),
     listTourHuts(user.id, tour.id),
@@ -137,6 +143,8 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
             </Button>
           )}
           {isOwner && isIdea && <MarkDoneDialog tourId={tour.id} tourTitle={tour.title} today={todayBerlin()} defaultDate={tour.date} />}
+          {isOwner && ownLists && <AddToListPopover tourId={tour.id} lists={ownLists} />}
+          {isOwner && <ShareDialog target={{ kind: "tour", id: tour.id }} title={tour.title} />}
           {canEdit && (
             <>
               <Button asChild variant="outline">
@@ -149,6 +157,19 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
           )}
         </div>
       </div>
+
+      {memberLists.length > 0 && (
+        <ul className="flex flex-wrap items-center gap-2 text-sm" aria-label="Listen">
+          <li className="text-muted-foreground">In Liste:</li>
+          {memberLists.map((l) => (
+            <li key={l.id}>
+              <Link href={`/lists/${l.id}`} className="inline-flex items-center gap-1 rounded-full border bg-accent/50 px-2.5 py-0.5 hover:bg-accent">
+                <ListIcon className="size-3.5" aria-hidden /> {l.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {stravaInbox && (stravaInbox.remoteDeletedAt || stravaInbox.remoteUpdatedAt) && (
         <div role="status" className="flex items-start gap-2 rounded-lg border border-alpenglow/50 bg-alpenglow/5 p-3 text-sm">
@@ -260,15 +281,13 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
         emptyHint={emptyHint}
       />
 
-      {companions.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Begleitung</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p>{companions.map((c) => c.name).join(", ")}</p>
-          </CardContent>
-        </Card>
+      {((isOwner && !isIdea) || companions.length > 0) && (
+        <CompanionsCard
+          tourId={tour.id}
+          companions={companions.map((c) => ({ userId: c.userId, name: c.name }))}
+          canEdit={isOwner}
+          selfUserId={user.id}
+        />
       )}
 
       {((isIdea && checklistAccess.allowed) || checklist.length > 0) && (

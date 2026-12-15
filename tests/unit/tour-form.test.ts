@@ -101,3 +101,23 @@ describe("Status und Abbruch im Formular", () => {
     expect(parseTourFormData(base("idea", "all_users")).ok).toBe(true);
   });
 });
+
+describe("Tourformular: Begleitung", () => {
+  it("liest das JSON-Feld companions", () => {
+    const r = parseTourFormData(fd({ ...base, companions: JSON.stringify([{ userId: "u1" }, { name: "Karl" }, { name: "karl" }]) }));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.input.companions).toEqual([{ userId: "u1" }, { name: "Karl" }]);
+  });
+
+  it("ohne Feld: leere Begleitung", () => {
+    const r = parseTourFormData(fd(base));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.input.companions).toEqual([]);
+  });
+
+  it("kaputtes JSON wird abgelehnt", () => {
+    const r = parseTourFormData(fd({ ...base, companions: "{nope" }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.fieldErrors.companions).toBeTruthy();
+  });
+});

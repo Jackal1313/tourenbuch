@@ -3,6 +3,7 @@
  * Zeilenvalidierung). Client- und serverseitig nutzbar, ohne Netz und ohne Datenbank.
  */
 import { z } from "zod";
+import { MAX_COMPANIONS, parseCompanionInput } from "./companions";
 import { isIsoDate } from "./dates";
 import { MAX_TRACK_BYTES } from "./tour-form";
 import { isHutRef, TOUR_TYPES } from "./types";
@@ -113,6 +114,12 @@ export const batchRowSchema = z.object({
     .array(z.object({ ref: z.string().refine(isHutRef, "Ungültige Hütte.") }))
     .max(40)
     .default([]),
+  /** Begleitung ({userId} | {name}); nur bei gemachten Touren wirksam. Ungueltige Eintraege fallen weg. */
+  companions: z
+    .array(z.record(z.string(), z.unknown()))
+    .max(MAX_COMPANIONS)
+    .default([])
+    .transform((c) => parseCompanionInput(c)),
 });
 export type BatchRow = z.infer<typeof batchRowSchema>;
 

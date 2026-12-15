@@ -99,6 +99,25 @@ describe.skipIf(!TEST_DB)("Sammel-Speichern (Integration)", () => {
     expect((await m.db.db.select().from(m.schema.tours)).length).toBe(before + 1);
   });
 
+  it("Begleitung je Zeile: nur bei gemachten Touren, App-Nutzer und Namen; Besitzer und Unbekannte fallen weg", async () => {
+    const { eq } = m.orm;
+    const out = await m.save.saveBatchTours(ids.a, "done", [
+      { fileName: "alpine-climb.gpx", data: fixture("alpine-climb.gpx"), row: row("Mit Begleitung", { date: "2026-09-01", companions: [{ userId: ids.b }, { name: "Karl" }, { userId: ids.a }, { userId: "gibt-es-nicht" }] }) },
+      { fileName: "alpine-climb.gpx", data: fixture("alpine-climb.gpx"), row: row("Ohne Begleitung", { date: "2026-09-02" }) },
+    ]);
+    expect(out.results.map((r) => r.ok)).toEqual([true, true]);
+    const [t1, t2] = out.results.map((r) => (r as { tourId: string }).tourId);
+    const comp = async (tourId: string) =>
+      (await m.db.db.select().from(m.schema.tourCompanions).where(eq(m.schema.tourCompanions.tourId, tourId))).map((c) => c.userId ?? c.name).sort();
+    expect(await comp(t1!)).toEqual([ids.b, "Karl"].sort());
+    expect(await comp(t2!)).toEqual([]);
+
+    const idea = await m.save.saveBatchTours(ids.a, "idea", [
+      { fileName: "alpine-climb.gpx", data: fixture("alpine-climb.gpx"), row: row("Idee mit Begleitung", { date: null, companions: [{ name: "Karl" }] }) },
+    ]);
+    expect(await comp((idea.results[0] as { tourId: string }).tourId)).toEqual([]);
+  });
+
   it("Idee ohne Datum: kein Wetter-Job, status idea", async () => {
     const out = await m.save.saveBatchTours(ids.a, "idea", [
       { fileName: "alpine-climb.gpx", data: fixture("alpine-climb.gpx"), row: row("Idee GPX", { date: null }) },

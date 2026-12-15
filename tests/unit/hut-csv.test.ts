@@ -22,6 +22,7 @@ const row = (o: Partial<HutVisitExportRow["visit"]> = {}, rest: Partial<HutVisit
   range: "Glocknergruppe",
   ele: 2801,
   tourTitle: "Glockner",
+  companions: [],
   ...rest,
 });
 
@@ -36,14 +37,14 @@ describe("Huetten-CSV", () => {
 
   it("Umlaute, Semikolon, Anfuehrungszeichen und Zeilenumbrueche in Notizen werden korrekt gequotet", () => {
     const csv = hutVisitsToCsv([row()]);
-    expect(csv).toContain("10.07.2026;Stüdlhütte;Glocknergruppe;2801;Übernachtung;2;Sommer;nein;5;Glockner;");
+    expect(csv).toContain("10.07.2026;Stüdlhütte;Glocknergruppe;2801;Übernachtung;2;Sommer;nein;5;Glockner;;");
     expect(csv).toContain('"Gut; sehr ""gemütlich""\nZweite Zeile"');
   });
 
   it("Einkehr, ohne Datum und Winterraum; Formel-Praefixe werden neutralisiert", () => {
     const csv = hutVisitsToCsv([row({ kind: "stop", nights: 0, date: null, season: "winter", winterraum: true, rating: null, notes: "=SUMME(A1)" }, { tourTitle: null })]);
     const line = csv.split("\r\n")[1]!;
-    expect(line).toBe(";Stüdlhütte;Glocknergruppe;2801;Einkehr;0;Winter;ja;;;'=SUMME(A1)");
+    expect(line).toBe(";Stüdlhütte;Glocknergruppe;2801;Einkehr;0;Winter;ja;;;;'=SUMME(A1)");
   });
 
   it("leere Liste: nur Kopfzeile", () => {

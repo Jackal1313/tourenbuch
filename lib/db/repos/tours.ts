@@ -577,6 +577,66 @@ export async function listToursForMap(userId: string, filters: TourFilters = {})
   });
 }
 
+/**
+ * Touren in vorgegebener Reihenfolge mit (ausgeduenntem) Track fuer die Karte einer Liste; nur Touren,
+ * die `userId` lesen darf (unlesbare fallen weg).
+ */
+export async function listToursForMapByIds(userId: string, ids: readonly string[]): Promise<MapTour[]> {
+  const wanted = ids.filter(isUuid);
+  if (!wanted.length) return [];
+  const rows = await db
+    .select({
+      id: tours.id,
+      title: tours.title,
+      status: tours.status,
+      aborted: tours.aborted,
+      date: tours.date,
+      type: tours.type,
+      ownerId: tours.ownerId,
+      track: tours.track,
+      startPoint: tours.startPoint,
+      ownerName: publicUserNameSql,
+    })
+    .from(tours)
+    .innerJoin(users, eq(users.id, tours.ownerId))
+    .where(and(inArray(tours.id, wanted), tourReadableBy(userId)));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return wanted.flatMap((id) => {
+    const r = byId.get(id);
+    if (!r) return [];
+    const track = r.track && r.track.length >= 2 ? thinTrack(r.track) : [];
+    return [
+      {
+        id: r.id,
+        title: r.title,
+        status: r.status,
+        aborted: r.aborted,
+        date: r.date,
+        type: r.type,
+        ownerName: r.ownerName,
+        isOwner: r.ownerId === userId,
+        track,
+        start: r.startPoint ?? track[0] ?? null,
+      },
+    ];
+  });
+}
+
+/** Eigene Touren (Ideen und gemachte) nach Titel durchsuchen, z. B. zum Hinzufuegen zu einer Liste. */
+export async function searchOwnTours(
+  userId: string,
+  query: string,
+  limit = 20,
+): Promise<{ id: string; title: string; date: string | null; status: TourRow["status"] }[]> {
+  const q = query.trim().slice(0, 100);
+  return db
+    .select({ id: tours.id, title: tours.title, date: tours.date, status: tours.status })
+    .from(tours)
+    .where(and(tourOwnedBy(userId), q ? ilike(tours.title, `%${escapeLike(q)}%`) : undefined))
+    .orderBy(sql`${tours.date} desc nulls last`, desc(tours.createdAt))
+    .limit(Math.max(1, Math.min(limit, 50)));
+}
+
 // ---------------------------------------------------------------------------
 // Export
 // ---------------------------------------------------------------------------
