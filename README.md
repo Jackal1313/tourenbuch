@@ -129,6 +129,25 @@ Einrichtung (einmalig, manuell):
 4. Ohne Cron dauern große Erstbefüllungen/Importe länger: Jobs laufen nach jeder Aktion kurz an und sonst über
    `POST /api/jobs/run` (alle 15 min).
 
+## Statistik, Gipfelbuch, Fotos, Export, Offline
+
+- **Statistik** (`/stats`): eigene Touren mit Status „Gemacht“; Jahresfilter, Recharts-Diagramme, Hüttenbuch-Kennzahlen
+  (Details unter `/huts`). Aggregation in `lib/stats.ts`.
+- **Gipfelbuch** (`/peaks`): Gipfel aus `tour_peaks` der eigenen gemachten Touren, gruppiert (OSM-ID, sonst Name),
+  mit Routen, erster/letzter Besteigung, Suche, Sortierung und Karte (Koordinaten nur für Gipfel aus dem OSM-Katalog).
+- **Fotos**: Upload je Datei per `POST /api/tours/[id]/photos` (Besitzer; Client verkleinert auf max. 1600 px WebP, Qualität 0,8,
+  EXIF-Ausrichtung angewendet, EXIF-Daten entfallen). Server prüft Typ per Magic Bytes (WebP/JPEG), max. 3 MB je Bild,
+  max. 40 Fotos je Tour. Blobs unter `tours/<id>/photos/`; Auslieferung über `GET /api/photos/[id]` mit Rechteprüfung
+  (Foto lesbar, wenn die Tour lesbar ist). Beim Löschen der Tour werden die Blobs mit entfernt.
+- **GPX-ZIP** (`/api/export/gpx.zip`): wie der CSV-Export mit denselben Filtern, nur sichtbare Touren mit Track,
+  höchstens 300, Dateinamen `datum-titel.gpx`.
+- **PWA / Offline**: handgeschriebener Service Worker `public/sw.js` (kein `@serwist/next`: das Plugin setzt Webpack
+  voraus, der Build läuft mit Turbopack). Er wird nur in Produktion registriert. Statische Assets: cache-first. Seiten:
+  network-first, zuletzt besuchte Seiten (max. 30) offline lesbar, sonst `/offline`. Kartenkacheln: max. 150 im Cache.
+  `/api/*` (Auth, Fotos, Blobs, Exporte) wird nie gecacht. Der Seiten-Cache enthält private Daten und wird beim Abmelden,
+  bei Nutzerwechsel und auf der Anmeldeseite geleert (`lib/offline-cache.ts`). Fotos sind offline nicht verfügbar.
+  Nach Änderungen am Service Worker `VERSION` in `public/sw.js` erhöhen.
+
 ## Architektur
 
 **Portabel:** Supabase wird nur als Postgres-Host (+ S3-API für Dateien) genutzt – keine supabase-js-Abfragen, keine

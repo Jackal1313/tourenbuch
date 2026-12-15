@@ -8,7 +8,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/invite"];
+const PUBLIC_PATHS = ["/login", "/invite", "/offline"];
 const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"];
 
 export function proxy(request: NextRequest) {
@@ -27,6 +27,6 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Alles ausser API, Next-Interna und statischen Dateien
-    "/((?!api|_next/static|_next/image|favicon.ico|logo.svg|icons/|manifest.webmanifest|robots.txt|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|xml|json)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|logo.svg|icons/|manifest.webmanifest|robots.txt|sw.js|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|xml|json)$).*)",
   ],
 };

@@ -8,6 +8,7 @@ import { ChecklistCard } from "@/components/planning/checklist-card";
 import { MarkDoneDialog } from "@/components/planning/mark-done-dialog";
 import { ParticipantsCard } from "@/components/planning/participants-card";
 import { PlanCompareCard } from "@/components/planning/plan-compare-card";
+import { PhotoGallery } from "@/components/tours/photo-gallery";
 import { StatusBadge } from "@/components/tours/status-badge";
 import { TourViewer } from "@/components/tours/tour-viewer";
 import { WeatherCard, weatherViewFromData, weatherViewFromRow, type WeatherView } from "@/components/tours/weather-card";
@@ -17,6 +18,7 @@ import { berlinTime, formatDateDE, formatDuration, todayBerlin } from "@/lib/dat
 import { formatDurationInput, kmInput } from "@/lib/plan-inputs";
 import { listChecklist, canUserEditChecklist } from "@/lib/db/repos/checklist";
 import { listInvitableUsers, listParticipants } from "@/lib/db/repos/participants";
+import { listTourPhotos } from "@/lib/db/repos/photos";
 import { listTourHuts } from "@/lib/db/repos/tour-huts";
 import { getTourDetail, getTourShareGroups } from "@/lib/db/repos/tours";
 import { getWeather } from "@/lib/db/repos/weather";
@@ -55,7 +57,7 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
   const { tour, peaks, difficulties, canEdit, isOwner, ownerName } = detail;
 
   const location = pickWeatherLocation(tour, peaks, (osmId) => getPeakById(osmId));
-  const [stored, participants, invitable, checklist, checklistAccess, shareGroups, tourHuts] = await Promise.all([
+  const [stored, participants, invitable, checklist, checklistAccess, shareGroups, tourHuts, photos] = await Promise.all([
     getWeather(tour.id),
     listParticipants(user.id, tour.id),
     listInvitableUsers(user.id, tour.id),
@@ -63,6 +65,7 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
     canUserEditChecklist(user.id, tour.id),
     getTourShareGroups(user.id, tour.id),
     listTourHuts(user.id, tour.id),
+    listTourPhotos(user.id, tour.id),
   ]);
   const isPlanned = tour.status === "planned";
 
@@ -248,6 +251,12 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
           </CardContent>
         </Card>
       )}
+
+      <PhotoGallery
+        tourId={tour.id}
+        canEdit={canEdit}
+        photos={photos.map((p) => ({ id: p.id, caption: p.caption, width: p.width, height: p.height, hasThumb: p.hasThumb }))}
+      />
 
       <WeatherCard
         tourId={tour.id}

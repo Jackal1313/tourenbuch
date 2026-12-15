@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { berlinDate, berlinLocalToDate } from "@/lib/dates";
+import { listPhotoBlobKeys } from "@/lib/db/repos/photos";
 import { hutExists } from "@/lib/db/repos/huts";
 import { visitNights, type TourHutWrite } from "@/lib/db/repos/tour-huts";
 import { deleteTour, getTourForEdit, saveTourWithRelations, type TourWrite } from "@/lib/db/repos/tours";
@@ -163,8 +164,12 @@ export async function deleteTourAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   const tour = await getTourForEdit(user.id, id);
   if (!tour) redirect("/tours");
+  const photoKeys = await listPhotoBlobKeys(tour.id);
   const ok = await deleteTour(user.id, tour.id);
-  if (ok && tour.gpxKey) await getBlobStore().delete(tour.gpxKey).catch(() => {});
+  if (ok) {
+    const store = getBlobStore();
+    for (const key of [...(tour.gpxKey ? [tour.gpxKey] : []), ...photoKeys]) await store.delete(key).catch(() => {});
+  }
   revalidatePath("/tours");
   redirect("/tours");
 }

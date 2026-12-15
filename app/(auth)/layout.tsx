@@ -1,3 +1,4 @@
+import { ClearOfflineCaches } from "@/components/pwa/sw-register";
 import { Logo } from "@/components/app-shell/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -5,6 +6,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-svh flex-col">
+      <ClearOfflineCaches />
       <div className="flex justify-end p-3">
         <ThemeToggle />
       </div>

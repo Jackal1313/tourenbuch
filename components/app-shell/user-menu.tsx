@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { clearPrivateCaches } from "@/lib/offline-cache";
 import { signOutAction } from "@/app/(app)/actions";
 
 export function UserMenu({ label, email, isAdmin }: { label: string; email: string; isAdmin: boolean }) {
@@ -40,7 +41,7 @@ export function UserMenu({ label, email, isAdmin }: { label: string; email: stri
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <form action={signOutAction}>
+        <form action={signOutAction} onSubmit={() => void clearPrivateCaches()}>
           <DropdownMenuItem asChild>
             <button type="submit" className="w-full">
               <LogOutIcon /> Abmelden

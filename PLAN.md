@@ -170,7 +170,7 @@ Interface `Importer { id; canHandle(url): boolean; parse(url, fetch): Promise<Im
 4. **Gemeinsam & Planung**: Gruppen, Teilen, Übersichtskarte, Teilnehmer + Zu-/Absage, Packliste, Wetter (Open-Meteo), .ics-Export, „als gemacht markieren" (Plan vs. Ist), Wunschliste
 5. **Strava**: OAuth, Erstbefüllung, Eingang mit Mehrfachauswahl, Worker, Webhook
 5b. **Hütten**: Katalog, eigene Einträge, Besuche (Übernachtung/Einkehr, Sommer/Winter, Notizen), Verknüpfung mit Touren, Hutres-Zuordnung + Deep Link
-6. **Extras**: Statistik, Gipfelbuch (mit Routen), Hüttenbuch, Fotos, GPX-ZIP-Export, PWA-Offline (`@serwist/next`)
+6. **Extras**: Statistik, Gipfelbuch (mit Routen), Hüttenbuch, Fotos, GPX-ZIP-Export, PWA-Offline (handgeschriebener Service Worker `public/sw.js`, da `@serwist/next` Webpack voraussetzt; Phase 6 umgesetzt)
 7. **Umzugsfähigkeit prüfen**: kompletter Durchlauf lokal mit `docker-compose.yml` (App + PostGIS + MinIO) und Migrationsanleitung
 
 ## Logo & Farbthema

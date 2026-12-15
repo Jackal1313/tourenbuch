@@ -15,6 +15,14 @@ const nextConfig: NextConfig = {
   // Private App: nirgends indexieren (zusaetzlich zu robots.txt), keine Einbettung in fremde Seiten.
   async headers() {
     return [
+      // Service Worker nie aus dem HTTP-Cache bedienen, damit Updates sofort greifen
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "text/javascript; charset=utf-8" },
+        ],
+      },
       {
         source: "/:path*",
         headers: [

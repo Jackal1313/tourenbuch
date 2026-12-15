@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDaysIcon, DownloadIcon, MountainIcon, PlusIcon, UploadIcon } from "lucide-react";
+import { CalendarDaysIcon, DownloadIcon, FileArchiveIcon, MountainIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { TourCard } from "@/components/tours/tour-card";
 import { TourFiltersBar } from "@/components/tours/tour-filters";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
   const [tours, options] = await Promise.all([listVisibleTours(user.id, filters), getFilterOptions(user.id)]);
   const qs = tourFiltersToSearchParams(filters);
   const csvHref = `/api/export/tours.csv${qs.size ? `?${qs}` : ""}`;
+  const zipHref = `/api/export/gpx.zip${qs.size ? `?${qs}` : ""}`;
   const csvCommaHref = `/api/export/tours.csv?${new URLSearchParams([...qs, ["decimal", "comma"]])}`;
   const filtered = qs.size > 0;
 
@@ -48,6 +49,11 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
           <Button asChild variant="ghost" size="sm">
             <a href={csvHref} download>
               <DownloadIcon aria-hidden /> CSV exportieren
+            </a>
+          </Button>
+          <Button asChild variant="ghost" size="sm" title="Alle angezeigten Touren mit Track als ZIP (höchstens 300)">
+            <a href={zipHref} download>
+              <FileArchiveIcon aria-hidden /> GPX (ZIP)
             </a>
           </Button>
           <Button asChild variant="ghost" size="sm" title="Alle geplanten Touren mit Datum als Kalenderdatei">
