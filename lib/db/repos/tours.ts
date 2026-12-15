@@ -704,3 +704,18 @@ export async function findOwnToursBySourceUrl(userId: string, urls: string[]): P
     .orderBy(desc(tours.createdAt))
     .limit(3);
 }
+
+/** Touren fuer den GPX-ZIP-Export: gefiltert, nur fuer `userId` sichtbare, mit Track bzw. Original-GPX. */
+export const GPX_EXPORT_MAX_TOURS = 300;
+
+export async function listToursForGpxExport(
+  userId: string,
+  filters: TourFilters = {},
+): Promise<Pick<TourRow, "id" | "title" | "date" | "gpxKey" | "track">[]> {
+  return db
+    .select({ id: tours.id, title: tours.title, date: tours.date, gpxKey: tours.gpxKey, track: tours.track })
+    .from(tours)
+    .where(and(...buildTourFilterConditions(userId, filters), sql`(${tours.gpxKey} is not null or ${tours.track} is not null)`))
+    .orderBy(...orderBy(filters))
+    .limit(GPX_EXPORT_MAX_TOURS);
+}

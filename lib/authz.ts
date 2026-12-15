@@ -20,6 +20,8 @@
  * Gruppen: sichtbar nur fuer Mitglieder, verwalten/loeschen nur der Gruppen-Owner (Admins haben
  * KEINEN Sonderzugriff), verlassen darf jedes Mitglied ausser dem Owner.
  * Wunschliste: nur eigene Eintraege.
+ * Tourfotos (`tour_photos`): lesbar, wenn die Tour lesbar ist (`canViewTourPhoto`); hochladen,
+ * Unterschrift aendern und loeschen nur der Tour-Besitzer.
  * Strava: Verbindung und Eingang (`strava_inbox`) sieht und aendert nur der eigene Nutzer
  * (auch Admins nicht); importierte Touren gehoeren dem Besitzer der Eingangszeile.
  *
@@ -105,6 +107,11 @@ export function shareableGroupIds(requested: readonly string[], ownerGroupIds: r
   const allowed = new Set(ownerGroupIds);
   return [...new Set(requested)].filter((g) => allowed.has(g));
 }
+
+/** Foto einer Tour sehen (auch als Blob): wer die Tour lesen darf. */
+export const canViewTourPhoto = canReadTour;
+/** Fotos hochladen, Unterschrift aendern, Fotos loeschen: nur der Tour-Besitzer. */
+export const canManageTourPhotos = canEditTour;
 
 /** Wunschliste: nur eigene Eintraege lesen/aendern/loeschen/umwandeln. */
 export function canEditWishlistItem(userId: string | null | undefined, item: { userId: string }): boolean {
