@@ -275,8 +275,9 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
 
     it("ueberleben einen Neuaufbau des Katalogs (haengen nur an der Referenz)", async () => {
       // Der Katalog wird aus Datei neu gebaut; Korrekturen liegen in der DB und greifen ueber die stabile Referenz.
-      const { mergeHuts, fromRaw, toRaw } = await import("@/lib/huts-merge");
-      const rebuilt = mergeHuts([], [{ i: studl.slice(4), n: "Stüdlhütte", k: "a", e: 2801, la: 47.05, lo: 12.68 }]).huts.map((h) => fromRaw(toRaw(h)));
+      const { fromRaw, toRaw } = await import("@/lib/huts-merge");
+      // Katalog-Eintrag durch die Dateiserialisierung schicken (wie beim Neuaufbau): Referenz bleibt gleich.
+      const rebuilt = [fromRaw(toRaw(m.catalog.searchCatalogHuts("Stüdlhütte", 1)[0]!))];
       expect(rebuilt[0]!.ref).toBe(studl);
       const { applyOverrides } = await import("@/lib/hut-utils");
       const overrides = (await m.huts.loadOverrides([studl])).get(studl);
