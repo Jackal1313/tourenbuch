@@ -74,3 +74,8 @@ export function nearestPeak(lat: number, lon: number, maxDistM: number): Peak | 
   const s = get();
   return nearestTo(s.peaks, s.index, lat, lon, maxDistM);
 }
+
+/** Gipfel per OSM-Node-ID (z. B. fuer Wetterort bei gespeicherten Touren). */
+export function getPeakById(id: number): Peak | null {
+  return get().peaks.find((p) => p.id === id) ?? null;
+}

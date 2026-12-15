@@ -5,3 +5,4 @@
  *   3. hier importieren
  */
 import "./system";
+import "./weather";
