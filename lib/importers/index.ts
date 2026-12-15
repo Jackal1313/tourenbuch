@@ -15,7 +15,7 @@ import { isIsoDate } from "../dates";
 // --- Site-Importer (alphabetisch, eine Zeile je Importer) ---
 // import { bergtourOnline } from "./bergtour-online";
 //
-// import { hoehenrausch } from "./hoehenrausch";
+import { hoehenrausch } from "./hoehenrausch";
 //
 // import { komoot } from "./komoot";
 //
@@ -28,7 +28,7 @@ import { opengraph } from "./opengraph";
 export const IMPORTERS: readonly Importer[] = [
   // bergtourOnline,
   //
-  // hoehenrausch,
+  hoehenrausch,
   //
   // komoot,
   //
