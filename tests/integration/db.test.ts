@@ -1,0 +1,167 @@
+/**
+ * Integrationstests gegen eine echte PostGIS-Datenbank.
+ * Laufen nur, wenn TEST_DATABASE_URL gesetzt ist (eigene, leere DB – wird geleert!), z. B.:
+ *   docker exec tourenbuch-db-1 createdb -U tourenbuch tourenbuch_test
+ *   TEST_DATABASE_URL=postgres://tourenbuch:tourenbuch@localhost:5433/tourenbuch_test npm test
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const TEST_DB = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!TEST_DB)("Datenbank (Integration)", () => {
+  // Module erst nach Setzen von DATABASE_URL laden.
+  let m: {
+    db: typeof import("@/lib/db");
+    schema: typeof import("@/lib/db/schema");
+    tours: typeof import("@/lib/db/repos/tours");
+    invites: typeof import("@/lib/db/repos/invites");
+    queue: typeof import("@/lib/jobs/queue");
+    runner: typeof import("@/lib/jobs/runner");
+  };
+  const ids = { a: "", b: "", c: "", group: "" };
+  const tourIds = { private: "", groups: "", groupsUnshared: "", allUsers: "", participant: "" };
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = TEST_DB;
+    const { drizzle } = await import("drizzle-orm/postgres-js");
+    const { migrate } = await import("drizzle-orm/postgres-js/migrator");
+    const postgres = (await import("postgres")).default;
+    const client = postgres(TEST_DB!, { max: 1, onnotice: () => {} });
+    await migrate(drizzle(client), { migrationsFolder: "drizzle" });
+    await client.unsafe(
+      "truncate users, invites, groups, tours, jobs restart identity cascade",
+    );
+    await client.end();
+
+    m = {
+      db: await import("@/lib/db"),
+      schema: await import("@/lib/db/schema"),
+      tours: await import("@/lib/db/repos/tours"),
+      invites: await import("@/lib/db/repos/invites"),
+      queue: await import("@/lib/jobs/queue"),
+      runner: await import("@/lib/jobs/runner"),
+    };
+    const { db } = m.db;
+    const s = m.schema;
+
+    const [a, b, c] = await db
+      .insert(s.users)
+      .values([{ email: "a@test.local" }, { email: "b@test.local" }, { email: "c@test.local" }])
+      .returning();
+    Object.assign(ids, { a: a.id, b: b.id, c: c.id });
+    const [g] = await db.insert(s.groups).values({ name: "Seilschaft", createdBy: a.id }).returning();
+    ids.group = g.id;
+    await db.insert(s.groupMembers).values({ groupId: g.id, userId: a.id, role: "owner" });
+
+    const mk = (title: string, visibility: "private" | "groups" | "all_users") =>
+      m.tours.createTour(ids.b, { title, visibility, date: "2026-07-01", status: "done" });
+    tourIds.private = (await mk("B privat", "private")).id;
+    tourIds.groups = (await mk("B fuer Gruppe", "groups")).id;
+    tourIds.groupsUnshared = (await mk("B Gruppen ohne Freigabe", "groups")).id;
+    tourIds.allUsers = (await mk("B fuer alle", "all_users")).id;
+    tourIds.participant = (await mk("B mit A als Teilnehmer", "private")).id;
+    await db.insert(s.tourShares).values({ tourId: tourIds.groups, groupId: g.id, sharedBy: ids.b });
+    // Freigabe an eine Gruppe, wirkt aber nicht, weil Tour privat ist
+    await db.insert(s.tourShares).values({ tourId: tourIds.private, groupId: g.id, sharedBy: ids.b });
+    await db.insert(s.tourParticipants).values({ tourId: tourIds.participant, userId: ids.a, status: "accepted" });
+  });
+
+  afterAll(async () => {
+    if (m) await m.db.sqlClient.end();
+  });
+
+  it("listVisibleTours wendet die Sichtbarkeitsregeln an", async () => {
+    const titlesFor = async (userId: string, filters = {}) =>
+      (await m.tours.listVisibleTours(userId, filters)).map((t) => t.title).sort();
+
+    expect(await titlesFor(ids.a)).toEqual(["B fuer Gruppe", "B fuer alle", "B mit A als Teilnehmer"].sort());
+    expect(await titlesFor(ids.c)).toEqual(["B fuer alle"]);
+    expect(await titlesFor(ids.b)).toHaveLength(5);
+    expect(await titlesFor(ids.b, { scope: "shared" })).toEqual([]);
+    expect(await titlesFor(ids.a, { scope: "own" })).toEqual([]);
+    expect(await titlesFor(ids.a, { search: "alle" })).toEqual(["B fuer alle"]);
+  });
+
+  it("getTourForUser: A sieht private Tour von B nicht, Gruppenfreigabe greift", async () => {
+    expect(await m.tours.getTourForUser(ids.a, tourIds.private)).toBeNull();
+    expect(await m.tours.getTourForUser(ids.a, tourIds.groupsUnshared)).toBeNull();
+    const shared = await m.tours.getTourForUser(ids.a, tourIds.groups);
+    expect(shared?.tour.title).toBe("B fuer Gruppe");
+    expect(shared?.canEdit).toBe(false);
+    expect((await m.tours.getTourForUser(ids.b, tourIds.private))?.canEdit).toBe(true);
+    expect(await m.tours.getTourForUser(ids.a, "keine-uuid")).toBeNull();
+  });
+
+  it("nur der Besitzer darf aendern/loeschen", async () => {
+    expect(await m.tours.updateTour(ids.a, tourIds.allUsers, { title: "gehackt" })).toBeNull();
+    expect(await m.tours.deleteTour(ids.a, tourIds.allUsers)).toBe(false);
+    expect((await m.tours.updateTour(ids.b, tourIds.allUsers, { notes: "ok" }))?.notes).toBe("ok");
+  });
+
+  it("SQL-Regel und pure Regel stimmen ueberein", async () => {
+    const { canReadTour } = await import("@/lib/authz");
+    for (const userId of [ids.a, ids.b, ids.c]) {
+      const groupIds = await m.tours.getUserGroupIds(userId);
+      for (const tourId of Object.values(tourIds)) {
+        const info = await m.tours.getTourAccessInfo(tourId);
+        const sqlResult = (await m.tours.getTourForUser(userId, tourId)) !== null;
+        expect(sqlResult, `${userId} / ${tourId}`).toBe(canReadTour(userId, info!, groupIds));
+      }
+    }
+  });
+
+  it("PostGIS-Spalten: Track und Startpunkt round-trip", async () => {
+    const track: [number, number][] = [
+      [12.6945, 47.0742],
+      [12.7, 47.08],
+      [12.71, 47.09],
+    ];
+    const t = await m.tours.createTour(ids.a, { title: "Mit Track", track, startPoint: track[0] });
+    const got = await m.tours.getTourForUser(ids.a, t.id);
+    expect(got?.tour.track).toEqual(track);
+    expect(got?.tour.startPoint).toEqual(track[0]);
+  });
+
+  it("Einladungen: offen, einmalig verbrauchbar, widerrufbar", async () => {
+    const inv = m.invites;
+    await inv.insertInvite({ email: "Neu@Test.local", token: "tok-1", invitedBy: ids.a });
+    expect((await inv.findOpenInviteByToken("tok-1"))?.email).toBe("neu@test.local");
+    expect(await inv.findOpenInviteByToken("falsch")).toBeNull();
+    expect(await inv.hasOpenInviteForEmail("NEU@test.local")).toBe(true);
+    expect(await inv.consumeInvitesForEmail("neu@test.local")).toBe(true);
+    expect(await inv.consumeInvitesForEmail("neu@test.local")).toBe(false);
+    expect(await inv.findOpenInviteByToken("tok-1")).toBeNull();
+
+    const row = await inv.insertInvite({ email: "weg@test.local", token: "tok-2", invitedBy: ids.a });
+    expect((await inv.listOpenInvites()).map((i) => i.email)).toContain("weg@test.local");
+    expect(await inv.revokeInvite(row.id)).toBe(true);
+    expect(await inv.hasOpenInviteForEmail("weg@test.local")).toBe(false);
+    expect(await inv.consumeInvitesForEmail("weg@test.local")).toBe(false);
+  });
+
+  it("Job-Queue: dedupe, claim, retry mit Backoff, Runner", async () => {
+    const q = m.queue;
+    const id = await q.enqueueJob("system.noop", { note: "x" }, { dedupeKey: "k1", maxAttempts: 2 });
+    expect(id).toBeTruthy();
+    expect(await q.enqueueJob("system.noop", {}, { dedupeKey: "k1" })).toBeNull();
+
+    const [job] = await q.claimJobs(10);
+    expect(job.id).toBe(id);
+    expect(job.state).toBe("running");
+    expect(job.attempts).toBe(1);
+    expect(await q.claimJobs(10)).toEqual([]);
+
+    expect(await q.failJob(job, new Error("kaputt"))).toBe("retry");
+    expect(await q.claimJobs(10)).toEqual([]); // run_after liegt in der Zukunft
+
+    await m.db.db.update(m.schema.jobs).set({ runAfter: new Date(0) });
+    const [again] = await q.claimJobs(10);
+    expect(again.attempts).toBe(2);
+    expect(await q.failJob(again, new Error("wieder"))).toBe("failed");
+
+    await q.enqueueJob("system.noop", {});
+    await q.enqueueJob("gibt.es.nicht" as "system.noop", {}, { maxAttempts: 1 });
+    const summary = await m.runner.runJobs({ timeBudgetMs: 5_000 });
+    expect(summary).toMatchObject({ claimed: 2, done: 1, failed: 1 });
+  });
+});

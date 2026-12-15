@@ -1,0 +1,30 @@
+# Ruft alle 15 Minuten den Job-Runner der App auf (ersetzt pg_cron/Edge Functions)
+# und haelt dabei die Supabase-Datenbank wach.
+# Benoetigte Repository-Secrets: APP_URL (z. B. https://tourenbuch.example.com), JOBS_SECRET.
+name: Jobs
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: jobs-runner
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: POST /api/jobs/run
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          JOBS_SECRET: ${{ secrets.JOBS_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$JOBS_SECRET" ]; then
+            echo "APP_URL/JOBS_SECRET nicht gesetzt – uebersprungen."; exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -X POST -H "Authorization: Bearer $JOBS_SECRET" \
+            "${APP_URL%/}/api/jobs/run"

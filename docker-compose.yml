@@ -1,0 +1,96 @@
+# Lokale Entwicklungsumgebung (und Probelauf fuer den Homeserver).
+# Start:  npm run docker:up   (= docker compose --env-file .env.local up -d)
+# Host-Ports per Env ueberschreibbar (POSTGRES_PORT, MINIO_PORT, ...), Standard siehe unten.
+# Die App selbst laeuft lokal per `npm run dev`; optional als Container mit `--profile app`.
+name: tourenbuch
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tourenbuch
+      POSTGRES_PASSWORD: tourenbuch
+      POSTGRES_DB: tourenbuch
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tourenbuch -d tourenbuch"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: pgsty/minio:latest # Community-Build von MinIO (minio/minio nicht mehr auf Docker Hub)
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tourenbuch}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tourenbuch-dev}
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Legt den Bucket einmalig an und beendet sich.
+  minio-init:
+    image: pgsty/minio:latest # enthaelt den mc-Client
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tourenbuch}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tourenbuch-dev}
+      S3_BUCKET: ${S3_BUCKET:-tourenbuch}
+    entrypoint: >
+      /bin/sh -c "mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD &&
+      mc mb --ignore-existing local/$$S3_BUCKET"
+    restart: "no"
+
+  # SMTP-Catch-all fuer Magic Links / Einladungen. Web-UI: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
+  # Optional: App als Container (wie spaeter auf dem Homeserver).
+  # docker compose --env-file .env.local --profile app up -d --build
+  app:
+    profiles: ["app"]
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tourenbuch:tourenbuch@db:5432/tourenbuch
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_TRUST_HOST: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+      EMAIL_FROM: ${EMAIL_FROM:-Tourenbuch <tourenbuch@localhost>}
+      JOBS_SECRET: ${JOBS_SECRET}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-tourenbuch}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-tourenbuch}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-tourenbuch-dev}
+      S3_FORCE_PATH_STYLE: "true"
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+volumes:
+  db-data:
+  minio-data:

@@ -1,0 +1,176 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark Mode ueber Klasse .dark auf <html> (next-themes). */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Farbthema "Alpenglühen" (siehe PLAN.md "Logo & Farbthema").
+ * Rohfarben als --tb-*, darauf gemappt die shadcn-Tokens (--primary, --card, ...).
+ * Zusaetzliche App-Tokens: alpenglow, glacier, rock, status-*.
+ * Nutzung in Tailwind: bg-primary, text-alpenglow, border-status-planned, ...
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+
+  /* App-spezifische Farben */
+  --color-latsche: var(--tb-latsche);
+  --color-alpenglow: var(--tb-alpenglow);
+  --color-alpenglow-foreground: var(--tb-alpenglow-foreground);
+  --color-glacier: var(--tb-glacier);
+  --color-rock: var(--tb-rock);
+  --color-paper: var(--tb-paper);
+  --color-slate-ink: var(--tb-slate);
+  --color-status-done: var(--tb-latsche);
+  --color-status-planned: var(--tb-alpenglow);
+  --color-status-aborted: var(--tb-rock);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  /* Rohpalette hell */
+  --tb-latsche: #1f4d3a;
+  --tb-alpenglow: #e0684b;
+  --tb-alpenglow-foreground: #ffffff;
+  --tb-glacier: #3e7ca6;
+  --tb-rock: #5b6670;
+  --tb-paper: #f7f4ee;
+  --tb-surface: #ffffff;
+  --tb-slate: #1e2422;
+
+  --background: var(--tb-paper);
+  --foreground: var(--tb-slate);
+  --card: var(--tb-surface);
+  --card-foreground: var(--tb-slate);
+  --popover: var(--tb-surface);
+  --popover-foreground: var(--tb-slate);
+  --primary: var(--tb-latsche);
+  --primary-foreground: #f7f4ee;
+  --secondary: #ebe6dc;
+  --secondary-foreground: var(--tb-slate);
+  --muted: #efebe3;
+  --muted-foreground: var(--tb-rock);
+  --accent: #e8efe9;
+  --accent-foreground: var(--tb-latsche);
+  --destructive: #b42318;
+  --border: #ddd6c9;
+  --input: #d3cbbd;
+  --ring: #1f4d3a;
+  --chart-1: var(--tb-latsche);
+  --chart-2: var(--tb-alpenglow);
+  --chart-3: var(--tb-glacier);
+  --chart-4: var(--tb-rock);
+  --chart-5: #c9a227;
+  --radius: 0.625rem;
+  --sidebar: var(--tb-surface);
+  --sidebar-foreground: var(--tb-slate);
+  --sidebar-primary: var(--tb-latsche);
+  --sidebar-primary-foreground: #f7f4ee;
+  --sidebar-accent: #e8efe9;
+  --sidebar-accent-foreground: var(--tb-latsche);
+  --sidebar-border: #ddd6c9;
+  --sidebar-ring: var(--tb-latsche);
+}
+
+.dark {
+  /* Rohpalette dunkel */
+  --tb-latsche: #5fa582;
+  --tb-alpenglow: #f08a6e;
+  --tb-alpenglow-foreground: #121815;
+  --tb-glacier: #7fb4d9;
+  --tb-rock: #9aa4ad;
+  --tb-paper: #121815;
+  --tb-surface: #1b231f;
+  --tb-slate: #e8e5dd;
+
+  --background: var(--tb-paper);
+  --foreground: var(--tb-slate);
+  --card: var(--tb-surface);
+  --card-foreground: var(--tb-slate);
+  --popover: var(--tb-surface);
+  --popover-foreground: var(--tb-slate);
+  --primary: var(--tb-latsche);
+  --primary-foreground: #121815;
+  --secondary: #26302b;
+  --secondary-foreground: var(--tb-slate);
+  --muted: #222b26;
+  --muted-foreground: var(--tb-rock);
+  --accent: #26352d;
+  --accent-foreground: var(--tb-slate);
+  --destructive: #f97066;
+  --border: rgb(232 229 221 / 12%);
+  --input: rgb(232 229 221 / 18%);
+  --ring: var(--tb-latsche);
+  --chart-1: var(--tb-latsche);
+  --chart-2: var(--tb-alpenglow);
+  --chart-3: var(--tb-glacier);
+  --chart-4: var(--tb-rock);
+  --chart-5: #e3c565;
+  --sidebar: var(--tb-surface);
+  --sidebar-foreground: var(--tb-slate);
+  --sidebar-primary: var(--tb-latsche);
+  --sidebar-primary-foreground: #121815;
+  --sidebar-accent: #26352d;
+  --sidebar-accent-foreground: var(--tb-slate);
+  --sidebar-border: rgb(232 229 221 / 12%);
+  --sidebar-ring: var(--tb-latsche);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading tracking-tight;
+  }
+}

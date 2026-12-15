@@ -1,0 +1,15 @@
+import { AppHeader } from "@/components/app-shell/app-header";
+import { MobileNav } from "@/components/app-shell/mobile-nav";
+import { requireUser } from "@/lib/session";
+
+/** Layout aller geschuetzten Seiten: prueft die Session gegen die DB und rendert die App-Shell. */
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireUser();
+  return (
+    <>
+      <AppHeader user={user} />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 lg:pb-10">{children}</main>
+      <MobileNav isAdmin={user.isAdmin} />
+    </>
+  );
+}
