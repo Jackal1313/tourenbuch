@@ -6,6 +6,7 @@ import { ConfirmActionButton } from "@/components/confirm-action-button";
 import { EditListDialog } from "@/components/lists/edit-list-form";
 import { ListTourControls } from "@/components/lists/list-tour-controls";
 import { ListTourPicker } from "@/components/lists/list-tour-picker";
+import { SecretLinkSection } from "@/components/share/secret-link-section";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { OverviewMapLoader } from "@/components/tours/overview-map-loader";
 import { StatusBadge } from "@/components/tours/status-badge";
@@ -54,7 +55,9 @@ export default async function ListDetailPage({ params }: { params: Promise<{ id:
         {canEdit && (
           <div className="flex flex-wrap gap-2">
             <EditListDialog listId={list.id} name={list.name} description={list.description} />
-            <ShareDialog target={{ kind: "list", id: list.id }} title={list.name} />
+            <ShareDialog target={{ kind: "list", id: list.id }} title={list.name}>
+              <SecretLinkSection target={{ kind: "list", id: list.id }} />
+            </ShareDialog>
             <ConfirmActionButton
               action={deleteListAction}
               fields={{ id: list.id }}

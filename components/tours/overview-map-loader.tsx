@@ -10,6 +10,6 @@ const OverviewMap = dynamic(() => import("@/components/tours/overview-map").then
 });
 
 /** Uebersichtskarte als Client-Insel (z. B. fuer die Touren einer Liste). */
-export function OverviewMapLoader({ tours }: { tours: MapTour[] }) {
-  return <OverviewMap tours={tours} />;
+export function OverviewMapLoader({ tours, hrefBase }: { tours: MapTour[]; hrefBase?: string }) {
+  return <OverviewMap tours={tours} hrefBase={hrefBase} />;
 }

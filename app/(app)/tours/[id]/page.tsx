@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowDownIcon, ArrowUpIcon, ClockIcon, DownloadIcon, HouseIcon, ListIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon, TriangleAlertIcon } from "lucide-react";
 import { AddToListPopover } from "@/components/lists/add-to-list-popover";
+import { SecretLinkSection } from "@/components/share/secret-link-section";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { CompanionsCard } from "@/components/tours/companions-card";
 import { DeleteTourButton } from "@/components/tours/delete-tour-button";
@@ -144,7 +145,11 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
           )}
           {isOwner && isIdea && <MarkDoneDialog tourId={tour.id} tourTitle={tour.title} today={todayBerlin()} defaultDate={tour.date} />}
           {isOwner && ownLists && <AddToListPopover tourId={tour.id} lists={ownLists} />}
-          {isOwner && <ShareDialog target={{ kind: "tour", id: tour.id }} title={tour.title} />}
+          {isOwner && (
+            <ShareDialog target={{ kind: "tour", id: tour.id }} title={tour.title}>
+              <SecretLinkSection target={{ kind: "tour", id: tour.id }} />
+            </ShareDialog>
+          )}
           {canEdit && (
             <>
               <Button asChild variant="outline">

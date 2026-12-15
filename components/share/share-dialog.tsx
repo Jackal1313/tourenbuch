@@ -21,8 +21,8 @@ const VISIBILITY_HINT: Record<TourVisibility, string> = {
  * Teilen-Dialog fuer eine eigene Tour oder Liste (`ShareTarget`): Sichtbarkeit (privat / alle Nutzer)
  * und einzelne App-Nutzer. Geteilt wird immer nur lesend. Nur der Besitzer zeigt den Dialog an.
  *
- * `children` = Platzhalter-Slot fuer weitere Abschnitte unter den Nutzer-Freigaben; Phase 5 haengt hier
- * den Abschnitt "Geheimer Link" ein. Ohne `children` bleibt der Slot leer.
+ * `children` = Slot fuer weitere Abschnitte unter den Nutzer-Freigaben; die Seiten haengen hier den
+ * Abschnitt "Geheimer Link" (`SecretLinkSection`) ein. Ohne `children` bleibt der Slot leer.
  */
 export function ShareDialog({
   target,
@@ -178,7 +178,7 @@ export function ShareDialog({
               {target.kind === "tour" && <li>Dein Hüttenbuch bleibt privat, auch bei geteilten Touren.</li>}
             </ul>
 
-            {/* Platzhalter-Slot (Phase 5): Abschnitt "Geheimer Link" */}
+            {/* Slot: Abschnitt "Geheimer Link" */}
             {children}
 
             {error && (

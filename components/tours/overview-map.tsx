@@ -28,11 +28,11 @@ function toGeoJson(tours: MapTour[]): GeoJSON.FeatureCollection {
 }
 
 /** Popup-Inhalt als DOM (kein innerHTML: Titel stammen von Nutzern). */
-function popupContent(t: MapTour): HTMLElement {
+function popupContent(t: MapTour, hrefBase: string): HTMLElement {
   const root = document.createElement("div");
   root.style.cssText = "font:14px/1.4 system-ui,sans-serif;color:#1E2422;min-width:160px";
   const a = document.createElement("a");
-  a.href = `/tours/${t.id}`;
+  a.href = `${hrefBase}/${t.id}`;
   a.textContent = t.title;
   a.style.cssText = "font-weight:600;color:#1F4D3A;text-decoration:underline";
   const meta = document.createElement("div");
@@ -45,11 +45,12 @@ function popupContent(t: MapTour): HTMLElement {
 }
 
 /** Uebersichtskarte aller sichtbaren Touren (Linie, sonst Startpunkt), filterbar nach Status. */
-export function OverviewMap({ tours }: { tours: MapTour[] }) {
+export function OverviewMap({ tours, hrefBase = "/tours" }: { tours: MapTour[]; /** Basis der Tour-Links im Popup (oeffentlich: `/s/<token>/t`). */ hrefBase?: string }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const toursRef = useRef(tours);
+  const hrefBaseRef = useRef(hrefBase);
   const [base, setBase] = useState<BaseLayer>("topo");
   const [ready, setReady] = useState(false);
   const [shown, setShown] = useState<Record<TourStatus, boolean>>({ done: true, idea: true });
@@ -62,7 +63,8 @@ export function OverviewMap({ tours }: { tours: MapTour[] }) {
   );
   useEffect(() => {
     toursRef.current = tours;
-  }, [tours]);
+    hrefBaseRef.current = hrefBase;
+  }, [tours, hrefBase]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -85,7 +87,7 @@ export function OverviewMap({ tours }: { tours: MapTour[] }) {
           const t = toursRef.current.find((x) => x.id === id);
           if (!t) return;
           popupRef.current?.remove();
-          popupRef.current = new maplibregl.Popup({ closeButton: true, maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(popupContent(t)).addTo(map);
+          popupRef.current = new maplibregl.Popup({ closeButton: true, maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(popupContent(t, hrefBaseRef.current)).addTo(map);
         });
       }
       setReady(true);

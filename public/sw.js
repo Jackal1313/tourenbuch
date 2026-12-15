@@ -5,11 +5,12 @@
  * - Seiten (Navigationen): network-first; erfolgreiche Antworten landen im Cache "pages", offline
  *   gibt es die zuletzt besuchte Fassung, sonst die Hinweisseite /offline. Hoechstens MAX_PAGES.
  * - Kartenkacheln (OpenTopoMap/OSM): cache-first, hoechstens MAX_TILES Eintraege (aelteste fliegen raus).
- * - NIE gecacht: /api/* (inkl. Auth, Fotos, Blobs, Exporte), nicht-GET, Anmelde-/Einladungsseiten.
+ * - NIE gecacht: /api/* (inkl. Auth, Fotos, Blobs, Exporte, /api/s/), nicht-GET, Anmelde-/Einladungsseiten
+ *   und geheime Freigabe-Links (/s/).
  * - Der Seiten-Cache enthaelt private Daten und wird beim Abmelden, bei Nutzerwechsel und auf der
  *   Anmeldeseite geleert (Nachricht { type: "clear-private-caches" } bzw. lib/offline-cache.ts).
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = `tb-static-${VERSION}`;
 const PAGES = `tb-pages-${VERSION}`;
 const TILES = `tb-tiles-${VERSION}`;
@@ -62,6 +63,8 @@ function isStaticAsset(url) {
 function isNeverCached(url) {
   return (
     url.pathname.startsWith("/api/") ||
+    url.pathname === "/s" ||
+    url.pathname.startsWith("/s/") ||
     url.pathname === "/login" ||
     url.pathname.startsWith("/login/") ||
     url.pathname.startsWith("/invite/")
