@@ -190,6 +190,12 @@ export function parseHutresExport(json: unknown): { huts: HutresExportHut[]; war
       if (v !== undefined) h[k] = v;
     };
     set("country", str(pick(o, "country", "hutCountry", "hutcountry")));
+    // Vertauschte Koordinaten (lat/lon) korrigieren; Punkte weit ausserhalb der Alpen verwerfen.
+    if (lat != null && lon != null && !inAlps(lat, lon) && inAlps(lon, lat)) [lat, lon] = [lon, lat];
+    if (lat != null && lon != null && !inAlps(lat, lon)) {
+      warnings.push(`Eintrag ${i} (${name}): Koordinaten ausserhalb der Alpen, verworfen`);
+      lat = lon = undefined;
+    }
     if (lat != null && lon != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat !== 0 || lon !== 0)) {
       h.lat = lat;
       h.lon = lon;
@@ -344,6 +350,11 @@ function osmToCatalog(r: OsmRaw): CatalogHut {
  * 2. OSM-Huetten werden verworfen, wenn eine Hutres-Huette mit aehnlichem Namen <= 300 m entfernt liegt;
  *    uebrige uebernehmen das Gebirge der naechsten Hutres-Huette (<= 60 km).
  */
+/** Grobe Alpen-Bounding-Box (mit Rand). Katalog ist auf die Alpen begrenzt. */
+export function inAlps(lat: number, lon: number): boolean {
+  return lat >= 43.5 && lat <= 48.5 && lon >= 5.0 && lon <= 17.7;
+}
+
 export function mergeHuts(hutres: HutresExportHut[], osm: OsmRaw[], opts: MergeOptions = {}): { huts: CatalogHut[]; stats: MergeStats } {
   const stats: MergeStats = {
     hutres: 0,
@@ -409,6 +420,7 @@ export function mergeHuts(hutres: HutresExportHut[], osm: OsmRaw[], opts: MergeO
   const osmSorted = [...osm].sort((a, b) => (a.i < b.i ? -1 : a.i > b.i ? 1 : 0));
   const seen = new Set<string>();
   for (const r of osmSorted) {
+    if (!inAlps(r.la, r.lo)) continue;
     if (seen.has(r.i)) continue;
     seen.add(r.i);
     if (catalog.length) {

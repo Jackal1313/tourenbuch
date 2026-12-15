@@ -61,7 +61,7 @@ describe("Hutres-Export einlesen", () => {
     expect(huts[1]).toMatchObject({ lat: 46.36, lon: 7.33 });
     expect(huts[2]).toMatchObject({ lon: 10.29, slug: "memminger-huette", emailInquiry: true });
     expect(huts[3]!.lat).toBeUndefined(); // 0/0 ist keine Koordinate
-    expect(warnings).toHaveLength(2);
+    expect(warnings).toHaveLength(3);
   });
 
   it("lehnt Unbrauchbares ab", () => {
@@ -89,7 +89,7 @@ describe("Zusammenfuehrung Hutres + OSM", () => {
   it("OSM-only-Huetten erben das Gebirge der naechsten Hutres-Huette (nicht ueber 60 km)", () => {
     const { huts, stats } = mergeHuts(
       [hr({ id: 1, name: "A-Hütte", lat: 47.0, lon: 12.0, mountainRange: "Glocknergruppe" }), hr({ id: 2, name: "B-Hütte", lat: 46.0, lon: 8.0, mountainRange: "Berner Alpen" })],
-      [osm({ i: "n1", n: "Nahe Alm", la: 47.05, lo: 12.05 }), osm({ i: "n2", n: "Ferne Hütte", la: 50.0, lo: 20.0 })],
+      [osm({ i: "n1", n: "Nahe Alm", la: 47.05, lo: 12.05 }), osm({ i: "n2", n: "Ferne Hütte", la: 48.4, lo: 17.0 })],
     );
     expect(huts.find((h) => h.ref === "osm:n1")!.range).toBe("Glocknergruppe");
     expect(huts.find((h) => h.ref === "osm:n2")!.range).toBeUndefined();
@@ -184,5 +184,15 @@ describe("Namensabgleich fuer Importe", () => {
     expect(m[1]!.hut?.name).toBe("Hohganthütte SAC");
     expect(m[2]!.hut).toBeNull();
     expect(m[3]!.hut).toBeNull(); // zwei gleichwertige Kandidaten -> kein Treffer
+  });
+});
+
+describe("Alpen-Begrenzung", () => {
+  it("inAlps trennt Alpen von Mittelgebirge, Provence und Fehlkoordinaten", async () => {
+    const { inAlps } = await import("@/lib/huts-merge");
+    expect(inAlps(47.05, 12.68)).toBe(true);
+    expect(inAlps(51.76, 10.67)).toBe(false);
+    expect(inAlps(43.22, 5.67)).toBe(false);
+    expect(inAlps(2.76, 1.13)).toBe(false);
   });
 });
