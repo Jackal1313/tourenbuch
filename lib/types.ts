@@ -49,6 +49,20 @@ export type TourVisibility = (typeof TOUR_VISIBILITIES)[number];
 export const PARTICIPANT_STATUSES = ["invited", "accepted", "maybe", "declined"] as const;
 export type ParticipantStatus = (typeof PARTICIPANT_STATUSES)[number];
 
+/**
+ * Plan-Werte einer geplanten Tour, eingefroren beim Wechsel auf "gemacht"
+ * (Vergleich Plan vs. Ist in der Detailansicht).
+ */
+export interface PlanSnapshot {
+  date: string | null;
+  endDate: string | null;
+  distanceM: number | null;
+  ascentM: number | null;
+  descentM: number | null;
+  durationS: number | null;
+  maxAltM: number | null;
+}
+
 export const PEAK_ROUTE_ROLES = ["up", "down"] as const;
 export type PeakRouteRole = (typeof PEAK_ROUTE_ROLES)[number];
 

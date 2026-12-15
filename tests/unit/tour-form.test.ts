@@ -70,3 +70,33 @@ describe("Tourformular-Validierung", () => {
     expect(parseTourFormData(fd({ ...base, peaks: "{kaputt" })).ok).toBe(false);
   });
 });
+
+describe("Freigabe-Gruppen im Formular", () => {
+  const base = () => {
+    const fd = new FormData();
+    fd.set("title", "T");
+    fd.set("status", "planned");
+    fd.set("type", "hike");
+    fd.set("visibility", "groups");
+    return fd;
+  };
+
+  it("liest shareGroupIds (ohne Dubletten) aus mehreren Feldern", () => {
+    const fd = base();
+    const a = "11111111-1111-4111-8111-111111111111";
+    const b = "22222222-2222-4222-8222-222222222222";
+    fd.append("shareGroupIds", a);
+    fd.append("shareGroupIds", b);
+    fd.append("shareGroupIds", a);
+    const r = parseTourFormData(fd);
+    expect(r.ok && r.input.shareGroupIds).toEqual([a, b]);
+  });
+
+  it("ohne Auswahl leer, ungueltige IDs lehnen ab", () => {
+    const r = parseTourFormData(base());
+    expect(r.ok && r.input.shareGroupIds).toEqual([]);
+    const fd = base();
+    fd.append("shareGroupIds", "kaputt");
+    expect(parseTourFormData(fd).ok).toBe(false);
+  });
+});

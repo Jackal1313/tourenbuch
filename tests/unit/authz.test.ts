@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  canEditChecklist,
   canEditCustomHut,
   canEditTour,
+  canEditWishlistItem,
+  canLeaveGroup,
   canManageGroup,
+  canManageParticipants,
+  canMarkTourDone,
   canReadTour,
   canRespondToParticipation,
+  isGroupMember,
+  shareableGroupIds,
   type TourAccessInfo,
 } from "@/lib/authz";
 
@@ -64,14 +71,14 @@ describe("weitere Regeln", () => {
     expect(canRespondToParticipation(B, { userId: A })).toBe(false);
   });
 
-  it("Gruppe verwalten: Owner oder Admin", () => {
+  it("Gruppe verwalten: nur der Owner, Admins haben keinen Sonderzugriff", () => {
     const members = [
       { userId: A, role: "owner" as const },
       { userId: B, role: "member" as const },
     ];
     expect(canManageGroup({ id: A }, members)).toBe(true);
     expect(canManageGroup({ id: B }, members)).toBe(false);
-    expect(canManageGroup({ id: C, isAdmin: true }, members)).toBe(true);
+    expect(canManageGroup({ id: C }, members)).toBe(false);
     expect(canManageGroup(null, members)).toBe(false);
   });
 
@@ -79,5 +86,50 @@ describe("weitere Regeln", () => {
     expect(canEditCustomHut({ id: A }, { createdBy: A })).toBe(true);
     expect(canEditCustomHut({ id: B }, { createdBy: A })).toBe(false);
     expect(canEditCustomHut({ id: B, isAdmin: true }, { createdBy: A })).toBe(true);
+  });
+});
+
+describe("Planung (Phase 4)", () => {
+  it("Teilnehmer verwalten und als gemacht markieren: nur Besitzer", () => {
+    expect(canManageParticipants(B, tour())).toBe(true);
+    expect(canManageParticipants(A, tour({ participantIds: [A] }))).toBe(false);
+    expect(canMarkTourDone(B, tour())).toBe(true);
+    expect(canMarkTourDone(A, tour({ visibility: "all_users" }))).toBe(false);
+  });
+
+  it("Packliste: Besitzer und Teilnehmer ohne Absage", () => {
+    const t = { ownerId: B, participants: [
+      { userId: A, status: "accepted" as const },
+      { userId: C, status: "declined" as const },
+    ] };
+    expect(canEditChecklist(B, t)).toBe(true);
+    expect(canEditChecklist(A, t)).toBe(true);
+    expect(canEditChecklist(C, t)).toBe(false);
+    expect(canEditChecklist("fremd", t)).toBe(false);
+    expect(canEditChecklist(null, t)).toBe(false);
+  });
+
+  it("Teilen nur an Gruppen, in denen der Besitzer Mitglied ist", () => {
+    expect(shareableGroupIds(["g1", "g2", "g1", "g9"], ["g1", "g2", "g3"])).toEqual(["g1", "g2"]);
+    expect(shareableGroupIds(["g9"], ["g1"])).toEqual([]);
+    expect(shareableGroupIds([], ["g1"])).toEqual([]);
+  });
+
+  it("Gruppe verlassen: Mitglied ja, Owner und Fremde nein", () => {
+    const members = [
+      { userId: A, role: "owner" as const },
+      { userId: B, role: "member" as const },
+    ];
+    expect(canLeaveGroup(B, members)).toBe(true);
+    expect(canLeaveGroup(A, members)).toBe(false);
+    expect(canLeaveGroup(C, members)).toBe(false);
+    expect(isGroupMember(B, members)).toBe(true);
+    expect(isGroupMember(C, members)).toBe(false);
+  });
+
+  it("Wunschliste: nur eigene Eintraege", () => {
+    expect(canEditWishlistItem(A, { userId: A })).toBe(true);
+    expect(canEditWishlistItem(B, { userId: A })).toBe(false);
+    expect(canEditWishlistItem(null, { userId: A })).toBe(false);
   });
 });

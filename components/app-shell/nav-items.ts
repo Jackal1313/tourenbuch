@@ -6,6 +6,7 @@
  */
 import {
   BarChart3Icon,
+  HeartIcon,
   HouseIcon,
   MapIcon,
   MountainIcon,
@@ -30,6 +31,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/map", label: "Karte", icon: MapIcon, mobile: "bar" },
   { href: "/huts", label: "Hütten", icon: HouseIcon, mobile: "bar" },
   { href: "/groups", label: "Gruppen", icon: UsersIcon, mobile: "bar" },
+  { href: "/wishlist", label: "Wunschliste", icon: HeartIcon, mobile: "more" },
   { href: "/stats", label: "Statistik", icon: BarChart3Icon, mobile: "more" },
   { href: "/strava", label: "Strava", icon: RefreshCwIcon, mobile: "more" },
   { href: "/settings", label: "Einstellungen", icon: SettingsIcon, mobile: "more" },

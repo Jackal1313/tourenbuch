@@ -42,6 +42,7 @@ export function importedToFormInitial(t: ImportedTour, peaks: PeakMatch[] = [], 
     notes,
     rating: null,
     visibility: "private",
+    shareGroupIds: [],
     difficulties: t.difficulty ?? [],
     peaks: peaks.map((p) => ({
       osmId: p.osmId,

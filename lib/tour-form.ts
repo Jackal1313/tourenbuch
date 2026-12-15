@@ -78,6 +78,8 @@ export const tourFormSchema = z
     notes: optText(20000),
     rating: optNumber(1, 5),
     visibility: z.enum(TOUR_VISIBILITIES),
+    /** Gruppen fuer die Freigabe (wirksam bei visibility = groups). */
+    shareGroupIds: z.array(z.uuid()).max(50).default([]),
     difficulties: z.array(difficultySchema).max(10).default([]),
     peaks: z.array(peakInputSchema).max(30).default([]),
   })
@@ -107,6 +109,7 @@ export interface TourInput {
   notes: string | null;
   rating: number | null;
   visibility: TourFormValues["visibility"];
+  shareGroupIds: string[];
   difficulties: z.infer<typeof difficultySchema>[];
   peaks: z.infer<typeof peakInputSchema>[];
 }
@@ -127,6 +130,7 @@ export function toTourInput(v: TourFormValues): TourInput {
     notes: v.notes ?? null,
     rating: v.rating ?? null,
     visibility: v.visibility,
+    shareGroupIds: [...new Set(v.shareGroupIds)],
     difficulties: v.difficulties,
     peaks: v.peaks,
   };
@@ -177,6 +181,7 @@ export function parseTourFormData(formData: FormData): ParseResult {
     const v = formData.get(key);
     if (typeof v === "string") raw[key] = v;
   }
+  raw.shareGroupIds = formData.getAll("shareGroupIds").filter((v): v is string => typeof v === "string" && v !== "");
   raw.difficulties = jsonField(formData, "difficulties");
   raw.peaks = jsonField(formData, "peaks");
   const parsed = tourFormSchema.safeParse(raw);

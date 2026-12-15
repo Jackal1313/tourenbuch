@@ -15,7 +15,7 @@ import { importedToFormInitial } from "@/lib/importers/to-form";
 import { TourForm } from "./tour-form";
 
 /** Importierter Tour-Link: Adresse eingeben, Vorschau lesen, vorausgefuelltes Tourformular pruefen und speichern. */
-export function UrlImport() {
+export function UrlImport({ groups = [] }: { groups?: { id: string; name: string }[] }) {
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -177,6 +177,7 @@ export function UrlImport() {
             key={result.nonce}
             initial={importedToFormInitial(t, result.peaks)}
             importSource={{ sourceUrl: t.sourceUrl, gpx: t.gpx }}
+            groups={groups}
           />
         </>
       )}

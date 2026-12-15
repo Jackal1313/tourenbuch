@@ -21,6 +21,7 @@ export function emptyTourFormInitial(): TourFormInitial {
     notes: "",
     rating: null,
     visibility: "private",
+    shareGroupIds: [],
     difficulties: [],
     peaks: [],
     hasTrack: false,
@@ -32,7 +33,7 @@ const km = (m: number | null) => (m == null ? "" : String(Math.round(m / 10) / 1
 const num = (n: number | null) => (n == null ? "" : String(n));
 
 /** DB-Zeilen einer Tour -> Startwerte des Formulars (Gipfel mit gleicher `sortOrder` bilden einen Eintrag). */
-export async function tourToFormInitial(d: TourDetail): Promise<TourFormInitial> {
+export async function tourToFormInitial(d: TourDetail, shareGroupIds: string[] = []): Promise<TourFormInitial> {
   const t = d.tour;
   const routeRows = await getRoutes([...new Set(d.peaks.map((p) => p.routeId).filter((x): x is string => Boolean(x)))]);
   const routeById = new Map(routeRows.map((r) => [r.id, r]));
@@ -73,6 +74,7 @@ export async function tourToFormInitial(d: TourDetail): Promise<TourFormInitial>
     notes: t.notes ?? "",
     rating: t.rating,
     visibility: t.visibility,
+    shareGroupIds,
     difficulties: d.difficulties,
     peaks,
     hasTrack: Boolean(t.gpxKey || t.track),

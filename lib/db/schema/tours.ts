@@ -19,7 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { DifficultyScale, ElevationProfile, HutRef, PeakRouteRole, TourType, WeatherSymbol } from "../../types";
+import type { DifficultyScale, ElevationProfile, HutRef, PeakRouteRole, PlanSnapshot, TourType, WeatherSymbol } from "../../types";
 import { geographyLineString, geographyPoint } from "../postgis";
 import { users } from "./auth";
 import {
@@ -66,6 +66,8 @@ export const tours = pgTable(
     /** 1–5 Sterne. */
     rating: smallint("rating"),
     visibility: tourVisibilityEnum("visibility").notNull().default("private"),
+    /** Plan-Werte, eingefroren beim Markieren als "gemacht" (Plan vs. Ist). */
+    plan: jsonb("plan").$type<PlanSnapshot>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
@@ -268,6 +270,8 @@ export const wishlist = pgTable(
     peakName: text("peak_name"),
     routeId: uuid("route_id").references(() => routes.id, { onDelete: "set null" }),
     type: text("type").$type<TourType>(),
+    /** Freitext-Route (ohne Katalogeintrag). */
+    routeText: text("route_text"),
     sourceUrl: text("source_url"),
     notes: text("notes"),
     priority: smallint("priority"),

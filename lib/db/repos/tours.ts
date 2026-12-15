@@ -5,9 +5,10 @@
  */
 import "server-only";
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
-import { canEditTour, tourOwnedBy, tourReadableBy, type TourAccessInfo } from "../../authz";
+import { canEditTour, shareableGroupIds, tourOwnedBy, tourReadableBy, type TourAccessInfo } from "../../authz";
+import { planSnapshot } from "../../plan";
 import { gradesFrom, type TourFilters } from "../../tour-filters";
-import type { DifficultyScale, PeakRouteRole } from "../../types";
+import type { DifficultyScale, LngLat, PeakRouteRole } from "../../types";
 import { db } from "../index";
 import {
   groupMembers,
@@ -306,6 +307,11 @@ export interface TourWrite {
   fields: Partial<Omit<NewTour, "id" | "ownerId" | "createdAt" | "updatedAt">> & Pick<NewTour, "title">;
   difficulties: { scale: DifficultyScale; grade: string }[];
   peaks: PeakWrite[];
+  /**
+   * Gruppen, an die geteilt wird (wirksam bei visibility = 'groups'). `undefined` = Freigaben
+   * unveraendert lassen. Gefiltert auf Gruppen, in denen der Besitzer Mitglied ist.
+   */
+  shareGroupIds?: string[];
 }
 
 /** Zeilen fuer `tour_peaks`: Gipfel mit gleicher `sortOrder` gehoeren zusammen (Aufstieg/Abstieg). */
@@ -381,8 +387,213 @@ export async function saveTourWithRelations(
       });
     }
     if (rows.length) await tx.insert(tourPeaks).values(rows);
+
+    if (data.shareGroupIds !== undefined) {
+      const memberOf = await tx.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId));
+      const allowed = shareableGroupIds(
+        data.shareGroupIds,
+        memberOf.map((m) => m.groupId),
+      );
+      await tx.delete(tourShares).where(eq(tourShares.tourId, row.id));
+      if (allowed.length) await tx.insert(tourShares).values(allowed.map((groupId) => ({ tourId: row.id, groupId, sharedBy: userId })));
+    }
     return row;
   });
+}
+
+/**
+ * Gruppen, an die eine Tour geteilt ist. Der Besitzer sieht alle, andere Nutzer nur Gruppen,
+ * in denen sie selbst Mitglied sind (Gruppennamen fremder Gruppen bleiben verborgen).
+ */
+export async function getTourShareGroups(userId: string, tourId: string): Promise<{ id: string; name: string }[]> {
+  if (!isUuid(tourId)) return [];
+  const rows = await db
+    .select({ id: groups.id, name: groups.name, ownerId: tours.ownerId, memberId: groupMembers.userId })
+    .from(tourShares)
+    .innerJoin(tours, eq(tours.id, tourShares.tourId))
+    .innerJoin(groups, eq(groups.id, tourShares.groupId))
+    .leftJoin(groupMembers, and(eq(groupMembers.groupId, groups.id), eq(groupMembers.userId, userId)))
+    .where(and(eq(tourShares.tourId, tourId), tourReadableBy(userId)))
+    .orderBy(asc(groups.name));
+  return rows.filter((r) => r.ownerId === userId || r.memberId != null).map((r) => ({ id: r.id, name: r.name }));
+}
+
+/** Gruppen-IDs, an die die eigene Tour geteilt ist (fuer das Formular; nur Besitzer). */
+export async function getOwnTourShareGroupIds(userId: string, tourId: string): Promise<string[]> {
+  if (!isUuid(tourId)) return [];
+  const rows = await db
+    .select({ groupId: tourShares.groupId })
+    .from(tourShares)
+    .innerJoin(tours, eq(tours.id, tourShares.tourId))
+    .where(and(eq(tourShares.tourId, tourId), tourOwnedBy(userId)));
+  return rows.map((r) => r.groupId);
+}
+
+export interface ActualValues {
+  date?: string | null;
+  endDate?: string | null;
+  distanceM?: number | null;
+  ascentM?: number | null;
+  descentM?: number | null;
+  durationS?: number | null;
+  maxAltM?: number | null;
+}
+
+/**
+ * Geplante Tour als gemacht markieren (nur Besitzer, nur Status `planned`): Plan-Werte werden
+ * in `tours.plan` eingefroren, `actual` ueberschreibt die Kennzahlen (nicht angegebene bleiben).
+ * Liefert die aktualisierte Tour oder null.
+ */
+export async function markTourDone(userId: string, tourId: string, actual: ActualValues = {}): Promise<TourRow | null> {
+  if (!isUuid(tourId)) return null;
+  return db.transaction(async (tx) => {
+    const [cur] = await tx
+      .select()
+      .from(tours)
+      .where(and(eq(tours.id, tourId), tourOwnedBy(userId), eq(tours.status, "planned")))
+      .for("update")
+      .limit(1);
+    if (!cur) return null;
+    const set: Partial<NewTour> = { status: "done", plan: cur.plan ?? planSnapshot(cur) };
+    for (const k of ["date", "endDate", "distanceM", "ascentM", "descentM", "durationS", "maxAltM"] as const) {
+      if (actual[k] !== undefined) (set as Record<string, unknown>)[k] = actual[k];
+    }
+    const [row] = await tx.update(tours).set(set).where(eq(tours.id, tourId)).returning();
+    return row ?? null;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Karte und Kalender
+// ---------------------------------------------------------------------------
+
+export interface MapTour {
+  id: string;
+  title: string;
+  status: TourRow["status"];
+  date: string | null;
+  type: TourRow["type"];
+  ownerName: string;
+  isOwner: boolean;
+  /** Auf hoechstens `MAP_TRACK_MAX_POINTS` Punkte ausgeduennt; leer, wenn kein Track. */
+  track: LngLat[];
+  start: LngLat | null;
+}
+
+export const MAP_TRACK_MAX_POINTS = 150;
+
+/** Gleichmaessig ausduennen, Start und Ende bleiben erhalten. */
+export function thinTrack(track: readonly LngLat[], max = MAP_TRACK_MAX_POINTS): LngLat[] {
+  if (track.length <= max) return [...track];
+  const out: LngLat[] = [];
+  const step = (track.length - 1) / (max - 1);
+  for (let i = 0; i < max; i++) out.push(track[Math.round(i * step)]!);
+  return out;
+}
+
+/** Alle fuer `userId` sichtbaren Touren mit (ausgeduenntem) Track bzw. Startpunkt fuer die Uebersichtskarte. */
+export async function listToursForMap(userId: string, filters: TourFilters = {}): Promise<MapTour[]> {
+  const rows = await db
+    .select({
+      id: tours.id,
+      title: tours.title,
+      status: tours.status,
+      date: tours.date,
+      type: tours.type,
+      ownerId: tours.ownerId,
+      track: tours.track,
+      startPoint: tours.startPoint,
+      ownerName: sql<string>`coalesce(${users.displayName}, ${users.name}, split_part(${users.email}, '@', 1))`,
+    })
+    .from(tours)
+    .innerJoin(users, eq(users.id, tours.ownerId))
+    .where(and(...buildTourFilterConditions(userId, filters)))
+    .orderBy(...orderBy(filters))
+    .limit(1000);
+  return rows.map((r) => {
+    const track = r.track && r.track.length >= 2 ? thinTrack(r.track) : [];
+    return {
+      id: r.id,
+      title: r.title,
+      status: r.status,
+      date: r.date,
+      type: r.type,
+      ownerName: r.ownerName,
+      isOwner: r.ownerId === userId,
+      track,
+      start: r.startPoint ?? track[0] ?? null,
+    };
+  });
+}
+
+export interface PlannedTourForIcs {
+  id: string;
+  title: string;
+  date: string;
+  endDate: string | null;
+  startedAt: Date | null;
+  durationS: number | null;
+  type: TourRow["type"];
+  distanceM: number | null;
+  ascentM: number | null;
+  notes: string | null;
+  start: LngLat | null;
+  peaks: string[];
+  ownerName: string;
+}
+
+const icsColumns = {
+  id: tours.id,
+  title: tours.title,
+  date: tours.date,
+  endDate: tours.endDate,
+  startedAt: tours.startedAt,
+  durationS: tours.durationS,
+  type: tours.type,
+  distanceM: tours.distanceM,
+  ascentM: tours.ascentM,
+  notes: tours.notes,
+  startPoint: tours.startPoint,
+  ownerName: sql<string>`coalesce(${users.displayName}, ${users.name}, split_part(${users.email}, '@', 1))`,
+};
+
+async function attachIcsPeaks(rows: (Omit<PlannedTourForIcs, "date" | "start" | "peaks"> & { date: string | null; startPoint: LngLat | null })[]) {
+  const dated = rows.filter((r): r is typeof r & { date: string } => r.date != null);
+  if (!dated.length) return [];
+  const peakRows = await db
+    .select({ tourId: tourPeaks.tourId, name: tourPeaks.name, sortOrder: tourPeaks.sortOrder })
+    .from(tourPeaks)
+    .where(inArray(tourPeaks.tourId, dated.map((r) => r.id)))
+    .orderBy(asc(tourPeaks.sortOrder));
+  return dated.map(({ startPoint, ...r }): PlannedTourForIcs => ({
+    ...r,
+    start: startPoint,
+    peaks: [...new Set(peakRows.filter((p) => p.tourId === r.id).map((p) => p.name))],
+  }));
+}
+
+/** Eine sichtbare geplante Tour mit Datum fuer den .ics-Export; sonst null. */
+export async function getPlannedTourForIcs(userId: string, tourId: string): Promise<PlannedTourForIcs | null> {
+  if (!isUuid(tourId)) return null;
+  const rows = await db
+    .select(icsColumns)
+    .from(tours)
+    .innerJoin(users, eq(users.id, tours.ownerId))
+    .where(and(eq(tours.id, tourId), eq(tours.status, "planned"), tourReadableBy(userId)))
+    .limit(1);
+  return (await attachIcsPeaks(rows))[0] ?? null;
+}
+
+/** Alle fuer `userId` sichtbaren geplanten Touren mit Datum (Gesamtfeed). */
+export async function listPlannedToursForIcs(userId: string): Promise<PlannedTourForIcs[]> {
+  const rows = await db
+    .select(icsColumns)
+    .from(tours)
+    .innerJoin(users, eq(users.id, tours.ownerId))
+    .where(and(eq(tours.status, "planned"), sql`${tours.date} is not null`, tourReadableBy(userId)))
+    .orderBy(asc(tours.date))
+    .limit(1000);
+  return attachIcsPeaks(rows);
 }
 
 // ---------------------------------------------------------------------------

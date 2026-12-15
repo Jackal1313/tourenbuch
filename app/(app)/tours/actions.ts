@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { berlinDate, berlinLocalToDate } from "@/lib/dates";
 import { deleteTour, getTourForEdit, saveTourWithRelations, type TourWrite } from "@/lib/db/repos/tours";
+import { planSnapshot } from "@/lib/plan";
 import { clearWeather, saveManualWeather } from "@/lib/db/repos/weather";
 import { runJobs } from "@/lib/jobs";
 import { requireUser } from "@/lib/session";
@@ -81,6 +82,10 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
     rating: input.rating == null ? null : Math.round(input.rating),
     visibility: input.visibility,
   };
+  // Geplant -> gemacht ueber das Formular: Plan-Werte als Vergleich einfrieren
+  if (existing && existing.status === "planned" && input.status !== "planned" && !existing.plan) {
+    fields.plan = planSnapshot(existing);
+  }
   if (processed) {
     fields.track = processed.track;
     fields.startPoint = processed.startPoint;
@@ -110,7 +115,7 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
     const saved = await saveTourWithRelations(
       user.id,
       existing?.id ?? null,
-      { fields, difficulties: input.difficulties, peaks: input.peaks },
+      { fields, difficulties: input.difficulties, peaks: input.peaks, shareGroupIds: input.visibility === "groups" ? input.shareGroupIds : [] },
       id,
     );
     if (!saved) {

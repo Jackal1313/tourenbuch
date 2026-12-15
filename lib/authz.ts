@@ -13,12 +13,17 @@
  *   4. visibility = 'all_users' -> jeder angemeldete Nutzer
  *   Admins haben KEINEN Sonderzugriff auf fremde Touren (Privatsphaere).
  *
- * Touren bearbeiten/loeschen/teilen: nur der Besitzer.
- * Teilnahme zu-/absagen: nur der Teilnehmer selbst.
+ * Touren bearbeiten/loeschen/teilen/als gemacht markieren: nur der Besitzer.
+ * Teilnehmer einladen/entfernen: nur der Besitzer; Teilnahme zu-/absagen: nur der Teilnehmer selbst.
+ * Packliste: Besitzer und Teilnehmer, die nicht abgesagt haben.
+ * Teilen an Gruppen: nur an Gruppen, in denen der Besitzer selbst Mitglied ist.
+ * Gruppen: sichtbar nur fuer Mitglieder, verwalten/loeschen nur der Gruppen-Owner (Admins haben
+ * KEINEN Sonderzugriff), verlassen darf jedes Mitglied ausser dem Owner.
+ * Wunschliste: nur eigene Eintraege.
  */
 import { sql, type SQL } from "drizzle-orm";
 import { groupMembers, tourParticipants, tours, tourShares } from "./db/schema";
-import type { GroupRole, TourVisibility } from "./types";
+import type { GroupRole, ParticipantStatus, TourVisibility } from "./types";
 
 // ---------------------------------------------------------------------------
 // Touren: pure Regeln
@@ -66,6 +71,37 @@ export function canRespondToParticipation(userId: string | null | undefined, par
   return Boolean(userId) && participant.userId === userId;
 }
 
+/** Teilnehmerliste verwalten (einladen/entfernen): nur Besitzer. */
+export const canManageParticipants = canEditTour;
+/** Plan -> "gemacht" markieren: nur Besitzer. */
+export const canMarkTourDone = canEditTour;
+
+export interface TourCollabInfo {
+  ownerId: string;
+  participants: readonly { userId: string; status: ParticipantStatus }[];
+}
+
+/** Packliste bearbeiten (hinzufuegen, abhaken, loeschen): Besitzer und Teilnehmer, die nicht abgesagt haben. */
+export function canEditChecklist(userId: string | null | undefined, tour: TourCollabInfo): boolean {
+  if (!userId) return false;
+  if (tour.ownerId === userId) return true;
+  return tour.participants.some((p) => p.userId === userId && p.status !== "declined");
+}
+
+/**
+ * Gruppen, an die `ownerId` die Tour teilen darf: Schnittmenge aus gewuenschten Gruppen und
+ * den Gruppen, in denen der Besitzer Mitglied ist (Reihenfolge der Anfrage, ohne Duplikate).
+ */
+export function shareableGroupIds(requested: readonly string[], ownerGroupIds: readonly string[]): string[] {
+  const allowed = new Set(ownerGroupIds);
+  return [...new Set(requested)].filter((g) => allowed.has(g));
+}
+
+/** Wunschliste: nur eigene Eintraege lesen/aendern/loeschen/umwandeln. */
+export function canEditWishlistItem(userId: string | null | undefined, item: { userId: string }): boolean {
+  return Boolean(userId) && item.userId === userId;
+}
+
 // ---------------------------------------------------------------------------
 // Touren: SQL-Praedikat (gleiche Regeln wie canReadTour, fuer WHERE-Klauseln)
 // ---------------------------------------------------------------------------
@@ -106,16 +142,23 @@ export interface GroupMembershipInfo {
   role: GroupRole;
 }
 
-/** Gruppe umbenennen, Mitglieder verwalten, loeschen: Gruppen-Owner oder Admin. */
+/** Gruppe umbenennen, Mitglieder verwalten, loeschen: nur der Gruppen-Owner (auch Admins nicht). */
 export function canManageGroup(
-  user: { id: string; isAdmin?: boolean } | null | undefined,
+  user: { id: string } | null | undefined,
   members: readonly GroupMembershipInfo[],
 ): boolean {
   if (!user) return false;
-  if (user.isAdmin) return true;
   return members.some((m) => m.userId === user.id && m.role === "owner");
 }
 
+export const canDeleteGroup = canManageGroup;
+
+/** Gruppe verlassen: jedes Mitglied ausser dem Owner (der muss die Gruppe loeschen). */
+export function canLeaveGroup(userId: string | null | undefined, members: readonly GroupMembershipInfo[]): boolean {
+  return Boolean(userId) && members.some((m) => m.userId === userId && m.role !== "owner");
+}
+
+/** Gruppe und Mitgliederliste sehen: nur Mitglieder. */
 export function isGroupMember(userId: string | null | undefined, members: readonly GroupMembershipInfo[]): boolean {
   return Boolean(userId) && members.some((m) => m.userId === userId);
 }

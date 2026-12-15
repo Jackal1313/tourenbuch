@@ -41,6 +41,8 @@ export interface TourFormInitial {
   notes: string;
   rating: number | null;
   visibility: "private" | "groups" | "all_users";
+  /** Gruppen, an die die Tour geteilt ist. */
+  shareGroupIds: string[];
   difficulties: { scale: DifficultyScale; grade: string }[];
   peaks: Omit<PeakDraft, "key">[];
   hasTrack: boolean;
