@@ -11,6 +11,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { stravaAccounts } from "../db/schema";
 import { enqueueJob } from "../jobs/queue";
+import { hit } from "../rate-limit";
 import { safeEqual } from "./crypto";
 
 /** Liefert die Challenge, wenn die Validierungsanfrage gueltig ist, sonst null. */
@@ -30,12 +31,15 @@ export const webhookEventSchema = z.object({
   object_id: idSchema,
   aspect_type: z.enum(["create", "update", "delete"]),
   owner_id: idSchema,
-  subscription_id: z.number().int().optional(),
+  subscription_id: z.number().int().nonnegative(),
   event_time: z.number().optional(),
   updates: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type StravaWebhookEvent = z.infer<typeof webhookEventSchema>;
+
+/** Max. angenommene Webhook-Ereignisse je Strava-Athlet und Stunde. */
+export const WEBHOOK_EVENTS_PER_HOUR = 120;
 
 export type WebhookOutcome = "queued" | "ignored" | "invalid";
 
@@ -44,8 +48,9 @@ export async function acceptWebhookEvent(body: unknown): Promise<WebhookOutcome>
   const parsed = webhookEventSchema.safeParse(body);
   if (!parsed.success) return "invalid";
   const ev = parsed.data;
-  const expectedSub = process.env.STRAVA_WEBHOOK_SUBSCRIPTION_ID;
-  if (expectedSub && ev.subscription_id !== undefined && String(ev.subscription_id) !== expectedSub) return "ignored";
+  // subscription_id ist Pflicht (Schema); mit STRAVA_WEBHOOK_SUBSCRIPTION_ID muss sie passen.
+  const expectedSub = process.env.STRAVA_WEBHOOK_SUBSCRIPTION_ID?.trim();
+  if (expectedSub && String(ev.subscription_id) !== expectedSub) return "ignored";
 
   const [acct] = await db
     .select({ userId: stravaAccounts.userId })
@@ -53,6 +58,9 @@ export async function acceptWebhookEvent(body: unknown): Promise<WebhookOutcome>
     .where(eq(stravaAccounts.athleteId, ev.owner_id))
     .limit(1);
   if (!acct) return "ignored";
+  // Webhook-POSTs sind nicht signiert: Flut gefaelschter Ereignisse je Athlet begrenzen
+  // (jedes Ereignis kostet spaeter einen Strava-API-Aufruf). Echte Nutzer liegen weit darunter.
+  if (!(await hit({ key: `strava:webhook:${ev.owner_id}`, limit: WEBHOOK_EVENTS_PER_HOUR, windowSec: 60 * 60 }))) return "ignored";
 
   if (ev.object_type === "athlete") {
     const deauthorized = String(ev.updates?.authorized ?? "") === "false";

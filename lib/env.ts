@@ -21,6 +21,17 @@ const schema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   EMAIL_FROM: z.string().min(3),
   JOBS_SECRET: z.string().min(16).optional(),
+  /** Wird von `lib/auth.ts` immer aus APP_URL gesetzt; ein abweichender Wert ist ein Konfigurationsfehler. */
+  AUTH_URL: z.string().url().optional(),
+  /** `cf-connecting-ip` als Client-IP vertrauen (nur hinter Cloudflare, siehe `lib/client-ip.ts`). */
+  TRUST_CF_IP: boolish,
+}).superRefine((v, ctx) => {
+  if (v.AUTH_URL && new URL(v.AUTH_URL).origin !== new URL(v.APP_URL).origin) {
+    ctx.addIssue({ code: "custom", path: ["AUTH_URL"], message: "muss denselben Origin wie APP_URL haben (oder leer bleiben)" });
+  }
+  if (process.env.NODE_ENV === "production" && !process.env.APP_URL) {
+    ctx.addIssue({ code: "custom", path: ["APP_URL"], message: "muss in Produktion gesetzt sein (Links in E-Mails, Auth.js)" });
+  }
 });
 
 export type ServerEnv = z.infer<typeof schema>;

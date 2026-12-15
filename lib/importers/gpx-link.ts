@@ -3,7 +3,8 @@
  * oder aus Koordinaten erzeugen. Das Ergebnis ist immer GPX-Text; der Import-Ablauf schickt ihn
  * durch dieselbe Verarbeitung wie einen Datei-Upload (`processTrackFile`).
  */
-import { gunzipSync, strFromU8 } from "fflate";
+import { strFromU8 } from "fflate";
+import { GunzipLimitError, gunzipLimited } from "../gpx/gunzip-limited";
 import { toGpx, type TrackPoint } from "../gpx";
 import { ImportError } from "./errors";
 import { fetchPage } from "./fetch-page";
@@ -23,8 +24,9 @@ export async function fetchGpx(fetchFn: typeof fetch, url: string | URL, init?: 
   let bytes = new Uint8Array(page.arrayBuffer());
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     try {
-      bytes = gunzipSync(bytes);
+      bytes = gunzipLimited(bytes);
     } catch (e) {
+      if (e instanceof GunzipLimitError) throw new ImportError("too_large", "Die GPX-Datei ist entpackt zu groß.", { cause: e });
       throw new ImportError("parse_failed", "Die GPX-Datei konnte nicht entpackt werden.", { cause: e });
     }
   }

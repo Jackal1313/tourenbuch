@@ -10,6 +10,25 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/**
+ * Login-Adresse (Auth.js `normalizeIdentifier`): normalisieren und genau EINE einfache Adresse
+ * zulassen. Abgelehnt werden u. a. Komma/Semikolon (mehrere Empfaenger), Leerzeichen, spitze
+ * Klammern/Anfuehrungszeichen (Anzeigenamen), Steuerzeichen und mehr als ein `@`.
+ * Wirft einen Fehler bei ungueltiger Eingabe (Auth.js bricht die Anmeldung dann ab).
+ */
+export function normalizeLoginIdentifier(identifier: string): string {
+  const email = normalizeEmail(String(identifier ?? "").normalize("NFKC"));
+  if (email.length > 254) throw new Error("E-Mail-Adresse zu lang");
+  if (/[\s,;<>"'()[\]\\:]|[\u0000-\u001f\u007f]/.test(email)) throw new Error("Ungültige E-Mail-Adresse");
+  const parts = email.split("@");
+  if (parts.length !== 2) throw new Error("Ungültige E-Mail-Adresse");
+  const [local, domain] = parts as [string, string];
+  if (!local || local.length > 64 || !/^[^.]+(\.[^.]+)+$/u.test(domain)) {
+    throw new Error("Ungültige E-Mail-Adresse");
+  }
+  return email;
+}
+
 /** Zufaelliger Einladungs-Token (256 Bit, base64url). Nur im Link, nie in der DB. */
 export function generateInviteToken(): string {
   return randomBytes(32).toString("base64url");

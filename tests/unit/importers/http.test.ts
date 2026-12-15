@@ -1,16 +1,53 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { gzipSync } from "node:zlib";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ImportError } from "@/lib/importers/errors";
-import { isBlockedIp, safeFetch } from "@/lib/importers/http";
+import { decode, isBlockedIp, safeFetch } from "@/lib/importers/http";
 
 describe("isBlockedIp", () => {
   it.each(["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::", "fe80::1", "fc00::1", "fd12::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "64:ff9b::a00:1", "224.0.0.1", "nicht-ip"])(
     "sperrt %s",
     (ip) => expect(isBlockedIp(ip)).toBe(true),
   );
-  it.each(["8.8.8.8", "93.184.216.34", "172.32.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"])("erlaubt %s", (ip) => expect(isBlockedIp(ip)).toBe(false));
+  it.each([
+    "2002:7f00:1::1", // 6to4
+    "2002:c0a8:101::", // 6to4 mit 192.168.1.1
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2", // Teredo
+    "::127.0.0.1", // IPv4-kompatibel
+    "::8.8.8.8", // IPv4-kompatibel (veraltet, immer gesperrt)
+    "0:0:0:0:0:ffff:127.0.0.1", // IPv4-mapped, ausgeschrieben
+    "0:0:0:0:0:ffff:7f00:0001",
+    "::FFFF:10.0.0.1",
+    "::ffff:a9fe:a9fe", // 169.254.169.254
+    "64:ff9b::127.0.0.1",
+    "64:ff9b:1::1",
+    "fe80::1%eth0",
+  ])("sperrt eingebettete/getunnelte Adresse %s", (ip) => expect(isBlockedIp(ip)).toBe(true));
+  it.each(["8.8.8.8", "93.184.216.34", "172.32.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8", "0:0:0:0:0:ffff:808:808", "64:ff9b::8.8.8.8", "2a00:1450:4001::1"])(
+    "erlaubt %s",
+    (ip) => expect(isBlockedIp(ip)).toBe(false),
+  );
+});
+
+describe("decode: Bomben-Schutz", () => {
+  const bomb = Buffer.alloc(30 * 1024 * 1024);
+  it.each([
+    ["gzip", gzipSync(bomb)],
+    ["br", brotliCompressSync(bomb)],
+  ] as const)("bricht %s-Bombe beim Entpacken ab", (enc, data) => {
+    expect(data.length).toBeLessThan(100_000);
+    const e = (() => {
+      try {
+        decode(data, enc, 5 * 1024 * 1024);
+      } catch (x) {
+        return x;
+      }
+    })();
+    expect(e).toBeInstanceOf(ImportError);
+    expect((e as ImportError).code).toBe("too_large");
+  });
+  it("entpackt kleine Bodies normal", () => expect(decode(gzipSync("hallo"), "gzip", 100).toString()).toBe("hallo"));
 });
 
 describe("safeFetch: SSRF-Schutz", () => {
@@ -54,6 +91,9 @@ describe("safeFetch: Verhalten (lokaler Testserver, allowLoopback)", () => {
         res.statusCode = 302;
         res.setHeader("location", "http://169.254.169.254/");
         res.end();
+      } else if (path === "/gzbomb") {
+        res.setHeader("content-encoding", "gzip");
+        res.end(gzipSync(Buffer.alloc(20 * 1024 * 1024)));
       } else if (path === "/big") {
         res.end(Buffer.alloc(200_000, 97));
       } else if (path === "/slow") {
@@ -99,6 +139,11 @@ describe("safeFetch: Verhalten (lokaler Testserver, allowLoopback)", () => {
   });
   it("bricht bei zu grossem Body ab", async () => {
     const e = await safeFetch(`${base}/big`, undefined, { ...opts, maxBytes: 1000 }).catch((x) => x);
+    expect(e).toBeInstanceOf(ImportError);
+    expect(e.code).toBe("too_large");
+  });
+  it("bricht bei gzip-Bombe ab (Grenze gilt fuer entpackte Bytes)", async () => {
+    const e = await safeFetch(`${base}/gzbomb`, undefined, opts).catch((x) => x);
     expect(e).toBeInstanceOf(ImportError);
     expect(e.code).toBe("too_large");
   });

@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listOpenInvites } from "@/lib/db/repos/invites";
 import { INVITE_TTL_DAYS } from "@/lib/invite-token";
+import { requireAdmin } from "@/lib/session";
 import { revokeInviteAction } from "./actions";
 import { InviteForm } from "./invite-form";
 
@@ -12,6 +13,8 @@ export const metadata: Metadata = { title: "Einladungen" };
 const fmt = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" });
 
 export default async function InvitesPage() {
+  // Nicht nur im Layout pruefen: Layouts werden bei Client-Navigation nicht neu gerendert.
+  await requireAdmin();
   const invites = await listOpenInvites();
   return (
     <div className="space-y-6">
