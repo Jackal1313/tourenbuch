@@ -1,0 +1,39 @@
+# Taeglicher Gesundheitscheck der URL-Importer (komoot, bergtour-online, hoehenrausch, tourentipp):
+# ruft je Parser 1-2 echte Beispiel-URLs aus tests/canary/urls.json ab und prueft die Pflichtfelder.
+# Schlaegt der Lauf fehl, schickt GitHub die normale Fehlermail (Einstellung: github.com/settings/notifications
+# -> Actions -> "Only notify for failed workflows"). Anleitung: lib/importers/README.md, "Parser-Ueberwachung".
+#
+# Laeuft bewusst NUR auf dem Self-hosted-Runner `homeserver-tourenbuch` (Heim-IP, wie ein echter Nutzer),
+# NICHT auf einem GitHub-hosted Runner: Rechenzentrums-IPs werden von den Seiten haeufiger geblockt und
+# wuerden Fehlalarme ausloesen. Faellt der Runner aus, wartet der Lauf (jobs-fallback.yml meldet das).
+name: Parser-Health
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: parser-health
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    runs-on: [self-hosted, tourenbuch]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Der Runner-Container bringt evtl. kein Node 24 mit (engines: >=24); setup-node nutzt sonst den Tool-Cache.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      # Runner hat 512 MB: Dev-Tools ohne Bedarf (Playwright-Browser werden bei npm ci nicht geladen) bleiben aussen vor,
+      # Skripte werden uebersprungen. Optionale Pakete bleiben drin, weil tsx (esbuild) seine native Binaerdatei darueber bekommt.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        env:
+          NODE_OPTIONS: --max-old-space-size=384
+      - run: npm run parser:canary

@@ -1,0 +1,45 @@
+{
+  "_hinweis": "Beispiel-URLs fuer `npm run parser:canary` (siehe lib/importers/README.md). expect.title = Teilstring (ohne Gross-/Kleinschreibung); expect.numbers = Felder, die vorhanden und > 0 sein muessen; expect.gpx: true = GPX muss geliefert werden, false = nicht geprueft.",
+  "entries": [
+    {
+      "parser": "komoot",
+      "url": "https://www.komoot.com/de-de/tour/893664573",
+      "expect": { "title": "Watzmann", "numbers": ["distanceM", "ascentM"], "gpx": true }
+    },
+    {
+      "parser": "komoot",
+      "url": "https://www.komoot.com/tour/3065006692",
+      "expect": { "title": "Wimbachklamm", "numbers": ["distanceM", "ascentM"], "gpx": true }
+    },
+    {
+      "parser": "bergtour-online",
+      "url": "https://www.bergtour-online.de/bergtouren/bergwanderungen/leicht/wallberg/",
+      "expect": { "title": "Wallberg", "numbers": ["distanceM", "ascentM"], "gpx": true }
+    },
+    {
+      "parser": "bergtour-online",
+      "url": "https://www.bergtour-online.de/bergtouren/klettersteige/tajakante/",
+      "expect": { "title": "Tajakante", "numbers": ["distanceM"], "gpx": false }
+    },
+    {
+      "parser": "hoehenrausch",
+      "url": "https://www.hoehenrausch.de/berge/rotwand/",
+      "expect": { "title": "Rotwand", "numbers": ["distanceM", "ascentM"], "gpx": true }
+    },
+    {
+      "parser": "hoehenrausch",
+      "url": "https://www.hoehenrausch.de/berge/pisciadu-klettersteig/",
+      "expect": { "title": "Pisciad", "numbers": ["distanceM", "ascentM"], "gpx": true }
+    },
+    {
+      "parser": "tourentipp",
+      "url": "https://www.tourentipp.com/de/touren/brunnenkopf-bergwanderung_355.html",
+      "expect": { "title": "Brunnenkopf", "numbers": ["ascentM"], "gpx": true }
+    },
+    {
+      "parser": "tourentipp",
+      "url": "https://www.tourentipp.com/de/touren/alpspitze-klettersteig-ferrata_33.html",
+      "expect": { "title": "Alpspitze", "numbers": ["ascentM"], "gpx": false }
+    }
+  ]
+}

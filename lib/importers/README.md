@@ -81,3 +81,18 @@ it("liest Titel und Kennzahlen", async () => {
 ```
 - Prüfe außerdem `canHandle` (positive und negative URLs).
 - Keine Netzzugriffe in Tests. Fixtures nur mit echten, öffentlichen Seiten erzeugen (zum Erstellen darf `curl` benutzt werden).
+
+## Parser-Ueberwachung (Canary)
+
+Seiten aendern ihr HTML ohne Vorwarnung. Der Workflow `.github/workflows/parser-health.yml` ruft deshalb taeglich (04:23 UTC, plus manuell per `workflow_dispatch`) je Parser 1-2 echte Beispiel-URLs aus `tests/canary/urls.json` ueber `importFromUrl` ab (`npm run parser:canary`, Skript `scripts/parser-canary.ts`, Logik `canary.ts`). Er laeuft nur auf dem Self-hosted-Runner (Heim-IP, bewusst kein GitHub-hosted Fallback) und braucht weder Secrets noch Datenbank. Geprueft werden Titel (Teilstring), die gelisteten Zahlenfelder (`distanceM`, `ascentM`, ... muessen > 0 sein) und, falls `gpx: true`, ein geliefertes GPX. Ein Rueckfall auf OpenGraph zaehlt als Fehler des Parsers. Jede Abweichung ergibt Exit-Code 1, damit eine fehlgeschlagene Actions-Ausfuehrung und die normale GitHub-Fehlermail; die Tabelle steht im Log und als Markdown in der Step-Summary.
+
+**URL ergaenzen** (`tests/canary/urls.json`, Feld `entries`): stabile, oeffentliche Tourseite waehlen, die ohne Anmeldung laeuft.
+
+```json
+{ "parser": "komoot", "url": "https://www.komoot.com/tour/3065006692",
+  "expect": { "title": "Wimbachklamm", "numbers": ["distanceM", "ascentM"], "gpx": true } }
+```
+
+`parser` = Importer-ID, `title` = Teilstring ohne Gross-/Kleinschreibung, `numbers` nur Felder, die die Seite sicher liefert, `gpx: false` = nicht geprueft. Lokal pruefen: `npm run parser:canary`.
+
+**Bei Ausfall:** (1) Lauf oeffnen, in der Tabelle sehen, welches Feld fehlt oder ob auf OpenGraph zurueckgefallen wurde. (2) Seite im Browser pruefen: ist die URL noch da (404 -> URL in `urls.json` ersetzen)? Blockt die Seite Bots (403/429 -> nicht umgehen, abwarten oder Seite im Tourenbuch als eingeschraenkt vermerken)? (3) Sonst hat sich das HTML geaendert: aktuelle Seite als neue Fixture unter `tests/fixtures/importers/<id>/` speichern, Parser in `<id>.ts` anpassen, Unit-Test erweitern, dann Workflow per `workflow_dispatch` neu starten. Netzfehler und Zeitueberschreitungen werden einmal automatisch wiederholt; bleibt es dabei, ist meist der Runner/die Leitung schuld.

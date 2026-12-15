@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "data:huts": "tsx scripts/build-huts.ts",
+    "parser:canary": "tsx --conditions=react-server scripts/parser-canary.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate && node scripts/fix-geography-sql.mjs",

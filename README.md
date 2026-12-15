@@ -67,6 +67,7 @@ Siehe [`.env.example`](.env.example). Wichtig:
 | `npm run lint` | ESLint |
 | `npm test` | Vitest (Unit-Tests; DB-Integrationstests nur mit `TEST_DATABASE_URL`, S3-Test nur mit `TEST_S3=1` gegen lokales MinIO) |
 | `npm run test:e2e` | Playwright-E2E (deutsche UI, Chromium). Braucht laufende Postgres/PostGIS- und Mailpit-Container (`npm run docker:up`), legt die Datenbank `tourenbuch_e2e` selbst an (vorher einmalig: `CREATE DATABASE tourenbuch_e2e`), setzt sie bei jedem Lauf zurück und startet die App auf Port 3100. Einmalig: `npx playwright install chromium`. Mit `E2E_BUILD=1` gegen `next build` + `next start`. |
+| `npm run parser:canary` | Parser-Canary: echte Beispiel-URLs je Importer abrufen und Pflichtfelder prüfen (Netz nötig, Exit 1 bei Abweichung) |
 | `npm run db:generate` | Migration aus Schema-Änderungen erzeugen (+ PostGIS-Typ-Fix) |
 | `npm run db:migrate` | Migrationen anwenden |
 | `npm run db:studio` | Drizzle Studio |
@@ -99,6 +100,10 @@ TEST_DATABASE_URL=postgres://tourenbuch:tourenbuch@localhost:5432/tourenbuch_tes
    Rate-Limit (ebenfalls im `signIn`-Callback, gilt für Formular und `POST /api/auth/signin/nodemailer`): 10 Anforderungen/h
    je IP, 3 je Adresse/15 min; global max. 100 tatsächlich versendete Anmelde-Mails/Tag.
 4. Admins sind `users.is_admin = true` (erster Admin per `db:seed-admin`).
+
+## Parser-Überwachung
+
+Die URL-Importer (`lib/importers/`) hängen am HTML fremder Seiten. `.github/workflows/parser-health.yml` prüft deshalb täglich (und per `workflow_dispatch`) auf dem Self-hosted-Runner je Parser 1–2 echte Beispiel-URLs aus `tests/canary/urls.json` (`npm run parser:canary`, auch lokal ausführbar; echter Netzabruf, keine Secrets, keine DB). Eine Abweichung (fehlender Titel/Kennzahl/GPX oder Rückfall auf OpenGraph) lässt den Lauf fehlschlagen und löst die normale GitHub-Fehlermail aus. Neue URL: Eintrag in `tests/canary/urls.json` ergänzen. Bei Ausfall: Tabelle im Lauf lesen, Seite prüfen, ggf. Fixture + Parser anpassen. Details: [`lib/importers/README.md`](lib/importers/README.md#parser-ueberwachung-canary).
 
 ## Strava
 
