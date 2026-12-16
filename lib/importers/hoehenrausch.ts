@@ -115,7 +115,8 @@ export const hoehenrausch: Importer = {
     const desc = parseAltitude(descent);
     if (desc && desc > 0) tour.descentM = desc;
     const up = parseDuration(facts["aufstiegszeit"]);
-    const down = parseDuration(facts["abstiegszeit"]);
+    // Rueckweg heisst je nach Seite "Abstiegszeit" oder (Rodeltouren) "Abfahrt"
+    const down = parseDuration(facts["abstiegszeit"] ?? facts["abfahrt"] ?? facts["abfahrtszeit"]);
     if (up) tour.durationS = up + (down ?? 0);
 
     const route = sectionText(doc, /^Wegverlauf/i);
