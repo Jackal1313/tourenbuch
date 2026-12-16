@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tourenbuch">
+  <title>Tourenbuch - Fähnchen</title>
+  <rect id="bg" width="512" height="512" fill="var(--bg,#F7F4EE)"/>
+  <g id="glyph" transform="translate(0 -6)">
+    <path d="M54 410C120 390 204 394 256 428 308 394 392 390 458 410V442C392 422 308 426 256 460 204 426 120 422 54 442Z" fill="var(--c1,#1F4D3A)"/>
+    <path d="M68 386C130 366 204 370 252 402V412C204 380 130 376 68 396ZM444 386C382 366 308 370 260 402V412C308 380 382 376 444 396Z" fill="var(--c1,#1F4D3A)"/>
+    <path d="M68 372 172 212 226 292 252 316V388C204 356 130 352 68 372ZM260 316 350 140 444 372C382 352 308 356 260 388Z" fill="var(--c1,#1F4D3A)"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 50">
+      <path d="M104 350 152 304 206 336 280 300 332 236 346 184" stroke="var(--bg,#F7F4EE)" stroke-width="28"/>
+      <path d="M104 350 152 304 206 336 280 300 332 236 346 184" stroke="var(--c2,#E0684B)" stroke-width="18"/>
+    </g>
+    <g stroke="var(--c2,#E0684B)" stroke-linecap="round" stroke-linejoin="round"><path d="M350 138V78" stroke-width="9"/><path d="M354 80 398 96 354 112Z" fill="var(--c2,#E0684B)" stroke-width="6"/></g>
+  </g>
+</svg>
