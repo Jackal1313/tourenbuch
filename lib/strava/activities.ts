@@ -21,7 +21,7 @@ export const MOUNTAIN_SPORT_TYPES = [
 ] as const;
 
 /** Nur mit nennenswertem Anstieg vorausgewaehlt. */
-export const CONDITIONAL_SPORT_TYPES = ["Run", "Ride", "EBikeRide", "MountainBikeRide", "EMountainBikeRide", "GravelRide"] as const;
+export const CONDITIONAL_SPORT_TYPES = ["Run"] as const;
 export const CONDITIONAL_MIN_ASCENT_M = 300;
 
 /** Ist die Aktivitaet ein Vorschlag fuers Tourenbuch (Vorauswahl im Eingang)? */

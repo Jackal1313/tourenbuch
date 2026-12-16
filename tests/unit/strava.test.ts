@@ -140,7 +140,8 @@ describe("Aktivitaeten", () => {
     }
     expect(isSuggestedActivity("Run", 300)).toBe(false);
     expect(isSuggestedActivity("Run", 301)).toBe(true);
-    expect(isSuggestedActivity("Ride", 1200)).toBe(true);
+    expect(isSuggestedActivity("Ride", 1200)).toBe(false);
+    expect(isSuggestedActivity("MountainBikeRide", 1200)).toBe(false);
     expect(isSuggestedActivity("EBikeRide", null)).toBe(false);
     expect(isSuggestedActivity("Swim", 5000)).toBe(false);
     expect(isSuggestedActivity("WeightTraining", 0)).toBe(false);
