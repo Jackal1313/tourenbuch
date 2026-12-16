@@ -26,7 +26,8 @@ const SUBPAGES = new Set(["bilder", "gipfelbuch", "gps-track", "druckversion"]);
 
 function isTourPath(pathname: string): boolean {
   const parts = pathname.split("/").filter(Boolean);
-  if (parts[0] !== "berge" || parts.length < 2) return false;
+  // `/berge/<berg>/` (Gipfeltouren) und `/wandern/<rubrik>/<tour>/` (z.B. Kinder-/Winterwanderungen, gleiche Vorlage)
+  if (!(parts[0] === "berge" ? parts.length >= 2 : parts[0] === "wandern" && parts.length >= 3)) return false;
   if (/\.(php|html?|gpx|jpe?g|png)$/i.test(parts[parts.length - 1])) return false;
   return !parts.some((p, i) => i > 0 && SUBPAGES.has(p));
 }

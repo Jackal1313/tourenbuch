@@ -25,6 +25,8 @@ describe("hoehenrausch-Importer", () => {
     expect(ok("https://hoehenrausch.de/berge/pisciadu-klettersteig")).toBe(true);
     expect(ok(`${BASE}/`)).toBe(false);
     expect(ok(`${BASE}/berge/`)).toBe(false);
+    expect(ok(`${BASE}/wandern/kinder/priener-huette`)).toBe(true);
+    expect(ok(`${BASE}/wandern/kinder/`)).toBe(false);
     expect(ok(`${BASE}/huetten/rotwandhaus/`)).toBe(false);
     expect(ok(`${BASE}/berge/rotwand/gps-track/`)).toBe(false);
     expect(ok(`${BASE}/berge/rotwand/gipfelbuch.php`)).toBe(false);
