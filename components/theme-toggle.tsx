@@ -1,10 +1,10 @@
 "use client";
 
 import { MoonIcon, SunIcon } from "lucide-react";
-import { useTheme } from "next-themes";
+import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 
-/** Hell/Dunkel umschalten (Klasse `.dark` auf <html>, gespeichert von next-themes). */
+/** Hell/Dunkel umschalten (Klasse `.dark` auf <html>, gespeichert im localStorage). */
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
   const isDark = resolvedTheme === "dark";

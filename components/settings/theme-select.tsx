@@ -2,12 +2,12 @@
 
 import { useSyncExternalStore } from "react";
 import { MoonIcon, SunIcon } from "lucide-react";
-import { useTheme } from "next-themes";
+import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 
 const noopSubscribe = () => () => {};
 
-/** Hell/Dunkel waehlen (next-themes; nach dem Hydrieren markiert, um Mismatches zu vermeiden). */
+/** Hell/Dunkel waehlen (nach dem Hydrieren markiert, um Mismatches zu vermeiden). */
 export function ThemeSelect() {
   const { resolvedTheme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);

@@ -13,12 +13,15 @@ function safeCallbackUrl(value: FormDataEntryValue | null): string {
 
 async function sendMagicLink(email: string, redirectTo: string) {
   try {
-    await signIn("nodemailer", { email, redirectTo });
+    // redirect:false -> kein Umweg ueber /api/auth/verify-request, die URL bleibt sauber.
+    // Nicht eingeladen / Rate-Limit liefern nur eine andere URL zurueck (kein Fehler), das Ziel
+    // ist in allen Faellen dieselbe "E-Mail pruefen"-Seite.
+    await signIn("nodemailer", { email, redirectTo, redirect: false });
   } catch (err) {
-    // signIn beendet mit einem Redirect (wird weitergeworfen); nur Auth-Fehler abfangen.
     if (err instanceof AuthError) redirect(`/login/error?error=${encodeURIComponent(err.type)}`);
     throw err;
   }
+  redirect("/login/check-email");
 }
 
 /** Login-Formular: Magic Link anfordern. Nicht eingeladene Adressen landen ebenfalls

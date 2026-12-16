@@ -7,7 +7,7 @@ export async function loginViaMagicLink(page: Page, email: string): Promise<void
   await page.goto("/login");
   await page.getByLabel("E-Mail-Adresse").fill(email);
   await page.getByRole("button", { name: "Anmeldelink senden" }).click();
-  // Die URL bleibt nach dem Server-Action-Redirect /api/auth/verify-request (siehe Report); daher auf den Inhalt pruefen.
+  await expect(page).toHaveURL(/\/login\/check-email/, { timeout: 60_000 });
   await expect(page.getByText("Schau in dein Postfach")).toBeVisible({ timeout: 60_000 });
   const link = await waitForMailLink(email, { subject: "Anmeldelink", linkPart: "/api/auth/callback/nodemailer", knownIds: known });
   await page.goto(link);

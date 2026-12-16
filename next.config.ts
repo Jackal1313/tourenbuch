@@ -8,8 +8,7 @@ const TILE_HOSTS = ["https://*.tile.opentopomap.org", "https://*.tile.openstreet
 /**
  * Content-Security-Policy. Next.js nutzt Inline-Skripte (ohne Nonce-Proxy -> 'unsafe-inline'),
  * MapLibre startet Worker aus blob:-URLs, Fotos/Vorschaubilder kommen u. a. als blob:/data: bzw.
- * von S3 (presigned) oder Import-Seiten (https:). Vorerst als Report-Only ausgeliefert, bis sie im
- * Browser mit allen Seiten (Karte, Fotos, Offline) geprueft ist; dann Header-Namen umstellen.
+ * von S3 (presigned) oder Import-Seiten (https:). Erzwungen (enforcing); per E2E-Spec 14-csp ueberwacht.
  */
 const csp = [
   "default-src 'self'",
@@ -66,7 +65,7 @@ const nextConfig: NextConfig = {
             key: "Permissions-Policy",
             value: "geolocation=(self), camera=(), microphone=(), payment=(), usb=()",
           },
-          { key: "Content-Security-Policy-Report-Only", value: csp },
+          { key: "Content-Security-Policy", value: csp },
         ],
       },
       // Geheime Freigabe-Links (Seiten und Daten): nie cachen, nie weitergeben, nie indexieren.
