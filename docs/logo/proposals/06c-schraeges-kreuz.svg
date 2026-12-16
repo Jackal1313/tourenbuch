@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tourenbuch">
+  <title>Tourenbuch - Kleines schräges Kreuz</title>
+  <rect id="bg" width="512" height="512" fill="var(--bg,#F7F4EE)"/>
+  <g id="glyph" transform="translate(0 -22) translate(256 256) scale(.84) translate(-256 -256)">
+    <path d="M24 460C100 436 186 442 256 480 326 442 412 436 488 460V486C412 462 326 466 256 504 186 466 100 462 24 486Z" fill="var(--c1,#1F4D3A)"/>
+    <path d="M36 440C108 418 180 422 248 458V466C180 430 108 426 36 448ZM476 440C404 418 332 422 264 458V466C332 430 404 426 476 448Z" fill="var(--c1,#1F4D3A)"/>
+    <path d="M36 430 176 200 248 304V448C180 412 108 408 36 430ZM264 262 352 136 476 430C404 408 332 412 264 448Z" fill="var(--c1,#1F4D3A)"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 40">
+      <path d="M80 392 144 320 208 352 280 272 352 184" stroke="var(--bg,#F7F4EE)" stroke-width="30"/>
+      <path d="M80 392 144 320 208 352 280 272 352 184" stroke="var(--c2,#E0684B)" stroke-width="20.8"/>
+    </g>
+    <g transform="translate(2 -4)" fill="none" stroke="var(--c2,#E0684B)" stroke-width="9" stroke-linecap="round"><path d="M346 136 358 78"/><path d="M340 102 384 88"/></g>
+  </g>
+</svg>

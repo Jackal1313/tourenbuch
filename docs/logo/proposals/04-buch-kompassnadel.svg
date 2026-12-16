@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tourenbuch">
+  <title>Tourenbuch - Buch mit Kompassnadel</title>
+  <rect id="bg" width="512" height="512" fill="var(--bg,#F7F4EE)"/>
+  <g id="glyph">
+    <rect x="150" y="86" width="258" height="362" rx="18" fill="var(--c1,#1F4D3A)"/>
+    <rect x="124" y="64" width="258" height="362" rx="22" fill="var(--c1,#1F4D3A)" stroke="var(--bg,#F7F4EE)" stroke-width="10"/>
+    <path d="M168 64V426" stroke="var(--bg,#F7F4EE)" stroke-width="8"/>
+    <circle cx="278" cy="244" r="88" fill="none" stroke="var(--bg,#F7F4EE)" stroke-width="10"/>
+    <g transform="translate(278 244) rotate(38)">
+      <path d="M0-76 20 0H-20Z" fill="var(--c2,#E0684B)"/>
+      <path d="M0 76 20 0H-20Z" fill="var(--bg,#F7F4EE)"/>
+      <circle r="7" fill="var(--c1,#1F4D3A)"/>
+    </g>
+  </g>
+</svg>

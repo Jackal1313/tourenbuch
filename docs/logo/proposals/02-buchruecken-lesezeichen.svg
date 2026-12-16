@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tourenbuch">
+  <title>Tourenbuch - Buchruecken mit Gipfel-Lesezeichen</title>
+  <rect id="bg" width="512" height="512" fill="var(--bg,#F7F4EE)"/>
+  <g id="glyph">
+    <rect x="124" y="84" width="220" height="326" rx="22" fill="var(--c1,#1F4D3A)"/>
+    <rect x="356" y="96" width="40" height="302" rx="8" fill="var(--c1,#1F4D3A)"/>
+    <path d="M370 112V382M383 112V382" stroke="var(--bg,#F7F4EE)" stroke-width="4"/>
+    <path d="M124 128H344M124 366H344" stroke="var(--bg,#F7F4EE)" stroke-width="10"/>
+    <path d="M148 344 206 252 236 296 286 190 322 344Z" fill="var(--bg,#F7F4EE)" stroke="var(--bg,#F7F4EE)" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M250 392H298V456L274 434 250 456Z" fill="var(--c2,#E0684B)" stroke="var(--bg,#F7F4EE)" stroke-width="8" stroke-linejoin="round" paint-order="stroke"/>
+  </g>
+</svg>

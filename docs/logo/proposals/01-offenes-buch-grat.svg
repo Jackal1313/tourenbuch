@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tourenbuch">
+  <title>Tourenbuch - Offenes Buch mit Gratlinie</title>
+  <rect id="bg" width="512" height="512" fill="var(--bg,#F7F4EE)"/>
+  <g id="glyph">
+    <path d="M62 392 256 428 450 392v26L256 456 62 418Z" fill="var(--c1,#1F4D3A)"/>
+    <path d="M70 140C130 118 202 124 252 156V398C202 370 130 366 70 380Z" fill="var(--c1,#1F4D3A)"/>
+    <path d="M260 156C310 124 382 118 442 140V380C382 366 310 370 260 398Z" fill="var(--c1,#1F4D3A)"/>
+    <path d="M70 332 128 268 164 304 214 234 256 296 304 226 346 282 386 214 442 290" fill="none" stroke="var(--bg,#F7F4EE)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M256 156V398" stroke="var(--bg,#F7F4EE)" stroke-width="8"/>
+    <circle cx="392" cy="168" r="20" fill="var(--c2,#E0684B)"/>
+  </g>
+</svg>
