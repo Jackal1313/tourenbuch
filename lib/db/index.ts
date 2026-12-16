@@ -15,9 +15,13 @@ const globalForDb = globalThis as unknown as { __tbSql?: postgres.Sql };
 function createClient(): postgres.Sql {
   return postgres(process.env.DATABASE_URL ?? "postgres://localhost:5432/tourenbuch", {
     prepare: false,
-    max: Number(process.env.DATABASE_POOL_MAX ?? 5),
-    idle_timeout: 20,
-    connect_timeout: 10,
+    max: Number(process.env.DATABASE_POOL_MAX ?? 3),
+    // Serverless: Instanzen werden eingefroren, Pooler schliesst derweil die Sockets.
+    // Kurze Idle-/Lebenszeit, damit selten tote Verbindungen wiederverwendet werden.
+    idle_timeout: 5,
+    max_lifetime: 60,
+    connect_timeout: 5,
+    keep_alive: 10,
   });
 }
 
