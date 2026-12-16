@@ -4,6 +4,7 @@
  * - Statische Assets (/_next/static, Icons, Schriften): cache-first, unveraenderlich.
  * - Seiten (Navigationen): network-first; erfolgreiche Antworten landen im Cache "pages", offline
  *   gibt es die zuletzt besuchte Fassung, sonst die Hinweisseite /offline. Hoechstens MAX_PAGES.
+ *   Dasselbe bei Serverfehlern (HTTP >= 500, z. B. Datenbank-Ausfall): gecachte Fassung, sonst die Fehlerseite.
  * - Kartenkacheln (OpenTopoMap/OSM): cache-first, hoechstens MAX_TILES Eintraege (aelteste fliegen raus).
  * - NIE gecacht: /api/* (inkl. Auth, Fotos, Blobs, Exporte, /api/s/), nicht-GET, Anmelde-/Einladungsseiten
  *   und geheime Freigabe-Links (/s/).
@@ -91,6 +92,12 @@ async function networkFirstPage(request) {
   const cache = await caches.open(PAGES);
   try {
     const res = await fetch(request);
+    // Serverfehler (z. B. 500 der Wartungsseite bei DB-Ausfall, 502/503 vom Proxy): zuletzt
+    // besuchte Fassung ausliefern, sonst die Fehlerantwort selbst durchreichen.
+    if (res.status >= 500) {
+      const stale = await cache.match(request);
+      return stale || res;
+    }
     // Nur echte 200er (keine Weiterleitungen, z. B. auf /login) ablegen
     if (res.ok && !res.redirected && res.type === "basic") {
       await cache.put(request, res.clone());

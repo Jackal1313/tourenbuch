@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isDbReachable, ServiceUnavailableError } from "@/lib/db-health";
 import { getCurrentUser } from "@/lib/session";
 import { requestLoginLinkAction } from "../actions";
 
@@ -11,6 +12,8 @@ export const metadata: Metadata = { title: "Anmelden" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getCurrentUser()) redirect("/tours");
+  // Ohne DB funktioniert die Anmeldung nicht: Wartungsseite statt eines toten Formulars.
+  if (!(await isDbReachable())) throw new ServiceUnavailableError();
   const { callbackUrl } = await searchParams;
   return (
     <Card>

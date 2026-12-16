@@ -13,9 +13,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { pickClientIp } from "@/lib/client-ip";
 import { checkPublicRequest } from "@/lib/public-link-guard";
+import { SESSION_COOKIES } from "@/lib/session-cookie";
 
 const PUBLIC_PATHS = ["/login", "/invite", "/offline"];
-const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"];
 
 const PUBLIC_LINK_HEADERS = {
   "Cache-Control": "no-store",

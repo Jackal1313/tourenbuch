@@ -10,8 +10,11 @@
  */
 import "server-only";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "./auth";
+import { isDbReachable, ServiceUnavailableError } from "./db-health";
+import { SESSION_COOKIES } from "./session-cookie";
 import type { SessionUser } from "./types";
 
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
@@ -29,7 +32,14 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
 
 export async function requireUser(): Promise<SessionUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) {
+    // Auth.js verschluckt DB-Fehler und meldet "keine Session". Mit Session-Cookie und toter DB
+    // ist der Nutzer aber nicht abgemeldet: Wartungsseite (HTTP 500) statt Login-Redirect, damit
+    // der Service Worker die zuletzt besuchte Seite aus dem Cache ausliefern kann.
+    const store = await cookies();
+    if (SESSION_COOKIES.some((n) => store.has(n)) && !(await isDbReachable())) throw new ServiceUnavailableError();
+    redirect("/login");
+  }
   return user;
 }
 
