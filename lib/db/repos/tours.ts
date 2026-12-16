@@ -27,7 +27,7 @@ import { listCompanionsForTours, replaceTourCompanionsTx } from "./companions";
 import { resolveRoute, type RouteInput } from "./routes";
 import { replaceTourUserSharesTx } from "./shares";
 import { publicUserNameSql } from "./users";
-import { syncTourHuts, type TourHutWrite } from "./tour-huts";
+import { refreshTrackHuts, syncTourHuts, type TourHutWrite } from "./tour-huts";
 
 export type { TourFilters };
 export type TourRow = typeof tours.$inferSelect;
@@ -327,7 +327,17 @@ export async function createTour(ownerId: string, data: Omit<NewTour, "ownerId" 
     .insert(tours)
     .values({ ...data, ownerId })
     .returning();
+  if (row) await refreshTrackHutsSafe(ownerId, row.id, data.track);
   return row;
+}
+
+/** Track-Huetten nach dem Speichern aktualisieren; ein Fehler bricht das Speichern nicht ab (Nachlauf holt es nach). */
+async function refreshTrackHutsSafe(userId: string, tourId: string, track: readonly LngLat[] | null | undefined) {
+  try {
+    await refreshTrackHuts(userId, tourId, track);
+  } catch (err) {
+    console.error("refreshTrackHuts fehlgeschlagen", tourId, err);
+  }
 }
 
 /** Tour aktualisieren; nur Besitzer. Liefert null, wenn nicht erlaubt/nicht gefunden. */
@@ -342,6 +352,7 @@ export async function updateTour(
     .set(data)
     .where(and(eq(tours.id, tourId), tourOwnedBy(userId)))
     .returning();
+  if (row && data.track !== undefined) await refreshTrackHutsSafe(userId, row.id, data.track);
   return row ?? null;
 }
 
@@ -422,7 +433,7 @@ export async function saveTourWithRelations(
   if (tourId && !isUuid(tourId)) return null;
   // Ideen sind nie abgebrochen
   const fields = data.fields.status === "idea" ? { ...data.fields, aborted: false } : data.fields;
-  return db.transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
     let row: TourRow | undefined;
     if (tourId) {
       [row] = await tx
@@ -470,6 +481,8 @@ export async function saveTourWithRelations(
     if (data.companions !== undefined) await replaceTourCompanionsTx(tx, userId, row.id, data.companions);
     return row;
   });
+  if (saved && fields.track !== undefined) await refreshTrackHutsSafe(userId, saved.id, fields.track);
+  return saved;
 }
 
 export interface MarkDoneInput {

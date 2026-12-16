@@ -4,15 +4,15 @@
  * `syncTourHuts` laeuft innerhalb der Transaktion von `saveTourWithRelations`.
  */
 import "server-only";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, notExists } from "drizzle-orm";
 import { tourOwnedBy, tourReadableBy } from "../../authz";
 import { isIsoDate } from "../../dates";
 import { hutSuggestionMode, type HutSuggestionMode } from "../../hut-suggestions";
 import { suggestSeason } from "../../hut-utils";
 import { getCatalogHut } from "../../huts";
-import { HUT_STAY_KINDS, type HutRef, type HutStayKind, type TourStatus } from "../../types";
+import { HUT_STAY_KINDS, type HutRef, type HutStayKind, type LngLat, type TourStatus } from "../../types";
 import { db } from "../index";
-import { hutVisits, tourHuts, tours } from "../schema";
+import { hutVisits, tourHuts, tours, tourTrackHuts } from "../schema";
 import { lockCustomHutRefs, resolveHutNames, suggestHutViewsNearTrack } from "./huts";
 
 type Tx = Pick<typeof db, "select" | "insert" | "update" | "delete">;
@@ -184,6 +184,37 @@ async function loadOwnTour(userId: string, tourId: string) {
 
 type OwnTour = NonNullable<Awaited<ReturnType<typeof loadOwnTour>>>;
 
+async function storedTrackHutRefs(tourId: string, tx: Pick<typeof db, "select"> = db): Promise<HutRef[]> {
+  const rows = await tx.select({ hutRef: tourTrackHuts.hutRef }).from(tourTrackHuts).where(eq(tourTrackHuts.tourId, tourId)).orderBy(asc(tourTrackHuts.sortOrder));
+  return rows.map((r) => r.hutRef);
+}
+
+/** Maximaler Abstand Huette-Track fuer Vorschlaege (m). */
+export const TRACK_HUT_MAX_DIST_M = 100;
+
+/**
+ * Huetten <= 100 m am Track neu berechnen und in `tour_track_huts` ablegen (ersetzt vorhandene Zeilen,
+ * setzt `tours.track_huts_at`). Ohne Track (< 2 Punkte) wird die Liste geleert. Beim Speichern/Import
+ * einer Tour und im Nachlauf (`scripts/backfill-track-huts.ts`) aufrufen.
+ */
+export async function refreshTrackHuts(userId: string, tourId: string, track: readonly LngLat[] | null | undefined): Promise<number> {
+  const refs: HutRef[] = [];
+  if (track && track.length >= 2) {
+    const views = await suggestHutViewsNearTrack(
+      userId,
+      track.map(([lon, lat]) => ({ lat, lon })),
+      TRACK_HUT_MAX_DIST_M,
+    );
+    for (const v of views) if (!refs.includes(v.ref as HutRef)) refs.push(v.ref as HutRef);
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(tourTrackHuts).where(eq(tourTrackHuts.tourId, tourId));
+    if (refs.length) await tx.insert(tourTrackHuts).values(refs.map((hutRef, i) => ({ tourId, hutRef, sortOrder: i })));
+    await tx.update(tours).set({ trackHutsAt: new Date() }).where(eq(tours.id, tourId));
+  });
+  return refs.length;
+}
+
 async function computeSuggestions(userId: string, t: OwnTour, tx: Pick<typeof db, "select"> = db): Promise<HutSuggestionData | null> {
   const [rows, visits] = await Promise.all([
     tx.select({ hutRef: tourHuts.hutRef, kind: tourHuts.kind }).from(tourHuts).where(eq(tourHuts.tourId, t.id)).orderBy(asc(tourHuts.sortOrder)),
@@ -203,7 +234,13 @@ async function computeSuggestions(userId: string, t: OwnTour, tx: Pick<typeof db
   if (!mode) return null;
   const base = { mode, tourDate: t.date ?? "", status: t.status };
   if (mode === "track") {
-    // Aus dem gespeicherten (vereinfachten) Track berechnet, kein Neuimport.
+    if (t.trackHutsAt) {
+      const refs = await storedTrackHutRefs(t.id, tx);
+      const names = await resolveHutNames(userId, refs);
+      const items = refs.filter((r) => names.has(r)).map((r) => ({ ref: r, name: names.get(r)!, ele: getCatalogHut(r)?.ele ?? null }));
+      return items.length ? { ...base, items } : null;
+    }
+    // Noch nicht gespeichert (Nachlauf offen): aus dem gespeicherten (vereinfachten) Track berechnet.
     const points = t.track!.map(([lon, lat]) => ({ lat, lon }));
     const views = await suggestHutViewsNearTrack(userId, points, 100);
     const seen = new Set<string>();
@@ -319,6 +356,8 @@ export async function dismissHutSuggestions(userId: string, tourId: string): Pro
 }
 
 export interface OpenHutTour {
+  /** "confirm": Huetten der Tour ohne Besuch; "track": Huetten am Track, noch nicht zur Tour hinzugefuegt. */
+  mode: HutSuggestionMode;
   id: string;
   title: string;
   date: string | null;
@@ -326,9 +365,9 @@ export interface OpenHutTour {
 }
 
 /**
- * Gemachte eigene Touren mit Huetten, fuer die noch kein eigener Besuch (Einkehr/Uebernachtung) eingetragen ist.
- * Entspricht dem Modus "confirm" der Vorschlagskarte; ausgeblendete Touren (`hut_suggestions_dismissed`) fehlen.
- * Neueste Tour zuerst.
+ * Gemachte eigene Touren mit Huetten, fuer die noch kein eigener Besuch (Einkehr/Uebernachtung) eingetragen ist:
+ * Modus "confirm" (Huetten der Tour ohne Besuch) und "track" (gespeicherte Huetten am Track, Tour hat noch keine
+ * Huetten) wie die Vorschlagskarte; ausgeblendete Touren (`hut_suggestions_dismissed`) fehlen. Neueste Tour zuerst.
  */
 export async function listToursWithOpenHuts(userId: string): Promise<OpenHutTour[]> {
   const rows = await db
@@ -344,14 +383,35 @@ export async function listToursWithOpenHuts(userId: string): Promise<OpenHutTour
     .leftJoin(hutVisits, and(eq(hutVisits.tourId, tours.id), eq(hutVisits.hutRef, tourHuts.hutRef), eq(hutVisits.userId, userId)))
     .where(and(tourOwnedBy(userId), eq(tours.status, "done"), eq(tours.hutSuggestionsDismissed, false), isNull(hutVisits.id)))
     .orderBy(desc(tours.date), asc(tours.id), asc(tourHuts.sortOrder));
-  if (!rows.length) return [];
-  const names = await resolveHutNames(userId, [...new Set(rows.map((r) => r.hutRef))]);
+  // Track-Fall: gemachte Touren ohne eigene Huetten, aber mit gespeicherten Huetten am Track
+  const trackRows = await db
+    .select({ id: tours.id, title: tours.title, date: tours.date, hutRef: tourTrackHuts.hutRef })
+    .from(tours)
+    .innerJoin(tourTrackHuts, eq(tourTrackHuts.tourId, tours.id))
+    .where(
+      and(
+        tourOwnedBy(userId),
+        eq(tours.status, "done"),
+        eq(tours.hutSuggestionsDismissed, false),
+        notExists(db.select({ x: tourHuts.id }).from(tourHuts).where(eq(tourHuts.tourId, tours.id))),
+      ),
+    )
+    .orderBy(desc(tours.date), asc(tours.id), asc(tourTrackHuts.sortOrder));
+  if (!rows.length && !trackRows.length) return [];
+  const names = await resolveHutNames(userId, [...new Set([...rows, ...trackRows].map((r) => r.hutRef))]);
   const byTour = new Map<string, OpenHutTour>();
   for (const r of rows) {
     let t = byTour.get(r.id);
-    if (!t) byTour.set(r.id, (t = { id: r.id, title: r.title, date: r.date, huts: [] }));
+    if (!t) byTour.set(r.id, (t = { mode: "confirm", id: r.id, title: r.title, date: r.date, huts: [] }));
     if (t.huts.some((h) => h.ref === r.hutRef)) continue;
     t.huts.push({ ref: r.hutRef, name: names.get(r.hutRef) ?? r.hutRef, ele: getCatalogHut(r.hutRef)?.ele ?? null, kind: r.kind });
   }
-  return [...byTour.values()];
+  for (const r of trackRows) {
+    const name = names.get(r.hutRef);
+    if (!name) continue; // Eintrag existiert nicht mehr (z. B. geloeschte eigene Huette)
+    let t = byTour.get(r.id);
+    if (!t) byTour.set(r.id, (t = { mode: "track", id: r.id, title: r.title, date: r.date, huts: [] }));
+    t.huts.push({ ref: r.hutRef, name, ele: getCatalogHut(r.hutRef)?.ele ?? null, kind: "stop" });
+  }
+  return [...byTour.values()].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 }

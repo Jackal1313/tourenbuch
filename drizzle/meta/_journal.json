@@ -71,6 +71,13 @@
       "when": 1797415712340,
       "tag": "0009_hut_comments_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797429109629,
+      "tag": "0010_tour_track_huts",
+      "breakpoints": true
     }
   ]
 }

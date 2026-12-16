@@ -23,7 +23,7 @@ export default async function OpenHutsPage() {
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Gemachte Touren mit Hütten, bei denen du noch nicht eingetragen hast, ob du eingekehrt bist oder übernachtet hast. Öffne die Tour und bestätige den Besuch.
+        Gemachte Touren mit Hütten, bei denen du noch nicht eingetragen hast, ob du eingekehrt bist oder übernachtet hast. „Am Track“ heißt: Die Hütte liegt höchstens 100 m neben dem Track. Öffne die Tour und übernimm oder bestätige die Hütten.
       </p>
 
       {tours.length === 0 ? (
@@ -45,6 +45,7 @@ export default async function OpenHutsPage() {
                     <span className="font-medium">{t.title}</span>
                     <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{formatDateDE(t.date)}</span>
                   </div>
+                  <p className="text-xs text-muted-foreground">{t.mode === "track" ? "Am Track" : "In der Tour, ohne Besuch"}</p>
                   <ul className="flex flex-wrap gap-1.5">
                     {t.huts.map((h) => (
                       <li key={h.ref} className="rounded-full border px-2.5 py-0.5 text-sm">

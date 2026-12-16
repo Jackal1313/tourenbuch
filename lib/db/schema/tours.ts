@@ -11,6 +11,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   real,
   smallint,
   text,
@@ -67,6 +68,8 @@ export const tours = pgTable(
     visibility: tourVisibilityEnum("visibility").notNull().default("private"),
     /** Nutzer hat die Huettenvorschlaege am Track abgelehnt ("Keine davon"); Vorschlagskarte bleibt dauerhaft aus. */
     hutSuggestionsDismissed: boolean("hut_suggestions_dismissed").notNull().default(false),
+    /** Wann `tour_track_huts` zuletzt aus dem Track berechnet wurde; null = noch nicht (Nachlauf-Job/Skript). */
+    trackHutsAt: timestamp("track_huts_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
@@ -205,6 +208,19 @@ export const tourChecklistItems = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("tour_checklist_items_tour_idx").on(t.tourId)],
+);
+
+/** Huetten <= 100 m am Track einer Tour (berechnet beim Speichern, siehe `refreshTrackHuts`); noch keine Tourhuetten. */
+export const tourTrackHuts = pgTable(
+  "tour_track_huts",
+  {
+    tourId: uuid("tour_id")
+      .notNull()
+      .references(() => tours.id, { onDelete: "cascade" }),
+    hutRef: text("hut_ref").$type<HutRef>().notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tourId, t.hutRef] })],
 );
 
 /** Huetten einer Tour (Einkehr unterwegs oder Uebernachtung bei Mehrtagestour). */

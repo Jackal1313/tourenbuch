@@ -96,11 +96,46 @@ describe.skipIf(!TEST_DB)("Huetten ohne Besuch, Uebersicht (Integration)", () =>
     const idea = await mkTour(u.a, { status: "idea" }, [w(hut1)]);
     const hidden = await mkTour(u.a, {}, [w(hut1)]);
     await m.th.dismissHutSuggestions(u.a, hidden);
-    const none = await mkTour(u.a);
+    const noTrack = await mkTour(u.a, { track: null });
     const ids = (await m.th.listToursWithOpenHuts(u.a)).map((x) => x.id);
     expect(ids).not.toContain(idea);
     expect(ids).not.toContain(hidden);
-    expect(ids).not.toContain(none);
+    expect(ids).not.toContain(noTrack);
+  });
+
+  it("Track-Huetten werden beim Speichern abgelegt und erscheinen als Modus track", async () => {
+    const id = await mkTour(u.a, { title: "Nur Track" });
+    const stored = await m.db.db.select().from(m.schema.tourTrackHuts).where(eqId(m.schema.tourTrackHuts.tourId, id));
+    expect(stored.map((r) => r.hutRef)).toEqual([hut1]); // hut2 liegt ~220 m abseits
+    const [row] = await m.db.db.select({ at: m.schema.tours.trackHutsAt }).from(m.schema.tours).where(eqId(m.schema.tours.id, id));
+    expect(row?.at).not.toBeNull();
+    const t = (await m.th.listToursWithOpenHuts(u.a)).find((x) => x.id === id);
+    expect(t).toMatchObject({ mode: "track", title: "Nur Track", huts: [{ ref: hut1, name: "Testalm Eins" }] });
+    expect((await m.th.listToursWithOpenHuts(u.b)).find((x) => x.id === id)).toBeUndefined();
+    // Karte auf der Tourseite nutzt dieselben gespeicherten Huetten
+    expect((await m.th.getHutSuggestions(u.a, id))?.items.map((i) => i.ref)).toEqual([hut1]);
+  });
+
+  it("Track-Fall faellt weg, sobald die Tour Huetten hat oder ausgeblendet wird; Track-Aenderung rechnet neu", async () => {
+    const withHut = await mkTour(u.a, {}, [w(hut2)]);
+    expect((await m.th.listToursWithOpenHuts(u.a)).find((x) => x.id === withHut)?.mode).toBe("confirm");
+    const hidden = await mkTour(u.a);
+    await m.th.dismissHutSuggestions(u.a, hidden);
+    expect((await m.th.listToursWithOpenHuts(u.a)).map((x) => x.id)).not.toContain(hidden);
+
+    const id = await mkTour(u.a);
+    await m.tours.updateTour(u.a, id, { track: [[20, 20], [20.001, 20]] });
+    expect(await m.db.db.select().from(m.schema.tourTrackHuts).where(eqId(m.schema.tourTrackHuts.tourId, id))).toHaveLength(0);
+    expect((await m.th.listToursWithOpenHuts(u.a)).map((x) => x.id)).not.toContain(id);
+  });
+
+  it("refreshTrackHuts (Nachlauf) ersetzt vorhandene Zeilen und setzt den Zeitstempel", async () => {
+    const id = await mkTour(u.a);
+    await m.db.db.update(m.schema.tours).set({ trackHutsAt: null }).where(eqId(m.schema.tours.id, id));
+    await m.db.db.delete(m.schema.tourTrackHuts).where(eqId(m.schema.tourTrackHuts.tourId, id));
+    expect(await m.th.refreshTrackHuts(u.a, id, TRACK)).toBe(1);
+    expect(await m.th.refreshTrackHuts(u.a, id, TRACK)).toBe(1); // idempotent
+    expect(await m.db.db.select().from(m.schema.tourTrackHuts).where(eqId(m.schema.tourTrackHuts.tourId, id))).toHaveLength(1);
   });
 
   it("neueste Tour zuerst", async () => {
