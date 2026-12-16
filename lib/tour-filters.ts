@@ -23,11 +23,13 @@ export interface TourFilters {
   aborted?: boolean;
   type?: TourType | TourType[];
   /** Kalenderjahr des Tourdatums. */
-  year?: number;
+  year?: number | number[];
   /** Text in Titel, Notizen, Gipfel- oder Routenname (ILIKE). */
   search?: string;
   /** Besitzer (User-ID). */
   person?: string;
+  /** Tourenpartner: `u:<User-ID>` (App-Nutzer) oder `n:<Name>` (Freitext). */
+  companion?: string | string[];
   difficultyScale?: DifficultyScale;
   /** Mindestgrad ("ab Grad X") innerhalb von `difficultyScale`. */
   gradeFrom?: string;
@@ -42,6 +44,13 @@ function get(params: Params, key: string): string | undefined {
   if (params instanceof URLSearchParams) return params.get(key) ?? undefined;
   const v = params[key];
   return Array.isArray(v) ? v[0] : v;
+}
+
+/** Alle Werte eines Parameters ohne Komma-Trennung (Namen duerfen Kommas enthalten). */
+function getRaw(params: Params, key: string): string[] {
+  if (params instanceof URLSearchParams) return params.getAll(key);
+  const v = params[key];
+  return Array.isArray(v) ? v : v ? [v] : [];
 }
 
 function getAll(params: Params, key: string): string[] {
@@ -64,14 +73,17 @@ export function parseTourFilters(params: Params): TourFilters {
   const type = getAll(params, "type").filter((s): s is TourType => (TOUR_TYPES as readonly string[]).includes(s));
   if (type.length) f.type = type;
 
-  const year = Number(get(params, "year"));
-  if (Number.isInteger(year) && year >= 1900 && year <= 2200) f.year = year;
+  const years = [...new Set(getAll(params, "year").map(Number))].filter((y) => Number.isInteger(y) && y >= 1900 && y <= 2200);
+  if (years.length) f.year = years;
 
   const q = get(params, "q")?.trim();
   if (q) f.search = q.slice(0, 100);
 
   const person = get(params, "person")?.trim();
   if (person && person.length <= 100) f.person = person;
+
+  const companions = [...new Set(getRaw(params, "with").map((c) => c.trim()))].filter((c) => c.length <= 110 && /^[un]:./.test(c)).slice(0, 20);
+  if (companions.length) f.companion = companions;
 
   const scale = get(params, "scale");
   if (scale && (DIFFICULTY_SCALES as readonly string[]).includes(scale)) {
@@ -91,9 +103,10 @@ export function tourFiltersToSearchParams(f: TourFilters): URLSearchParams {
   if (f.aborted !== undefined) p.set("aborted", f.aborted ? "1" : "0");
   for (const s of f.status ? [f.status].flat() : []) p.append("status", s);
   for (const t of f.type ? [f.type].flat() : []) p.append("type", t);
-  if (f.year) p.set("year", String(f.year));
+  for (const y of f.year ? [f.year].flat() : []) p.append("year", String(y));
   if (f.search) p.set("q", f.search);
   if (f.person) p.set("person", f.person);
+  for (const c of f.companion ? [f.companion].flat() : []) p.append("with", c);
   if (f.difficultyScale) {
     p.set("scale", f.difficultyScale);
     if (f.gradeFrom) p.set("grade", f.gradeFrom);

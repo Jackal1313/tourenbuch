@@ -11,7 +11,7 @@ describe("Tour-Filter aus URL", () => {
       aborted: true,
       status: ["done", "idea"],
       type: ["alpine"],
-      year: 2026,
+      year: [2026],
       search: "glockner",
       person: "u1",
       difficultyScale: "sac_alpine",
@@ -36,6 +36,13 @@ describe("Tour-Filter aus URL", () => {
 
   it("Roundtrip Filter -> Query -> Filter", () => {
     const f = parseTourFilters(new URLSearchParams("status=done&year=2025&q=a&scale=sac_hiking&grade=T3&tab=shared&aborted=0"));
+    expect(parseTourFilters(tourFiltersToSearchParams(f))).toEqual(f);
+  });
+
+  it("Mehrfachauswahl fuer Jahre, Typen und Tourenpartner", () => {
+    const f = parseTourFilters(new URLSearchParams([["year", "2025"], ["year", "2024"], ["type", "alpine"], ["type", "hike"], ["with", "u:abc"], ["with", "n:Huber, Hans"], ["with", "x:kaputt"]]));
+    expect(f.year).toEqual([2025, 2024]);
+    expect(f.companion).toEqual(["u:abc", "n:Huber, Hans"]);
     expect(parseTourFilters(tourFiltersToSearchParams(f))).toEqual(f);
   });
 

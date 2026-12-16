@@ -5,6 +5,7 @@ import Link from "next/link";
 import { SearchIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MultiSelect } from "@/components/ui/multi-select";
 import { NativeSelect } from "@/components/ui/native-select";
 import { SCALES } from "@/lib/difficulty";
 import { TOUR_TYPE_LABELS } from "@/lib/labels";
@@ -17,16 +18,19 @@ interface Props {
   tab: TourTab;
   years: number[];
   people: { id: string; name: string }[];
+  companions: { value: string; label: string }[];
   currentUserId: string;
 }
 
 /** Filterleiste als GET-Formular; Aenderungen an Auswahlfeldern senden sofort ab (Textsuche per Enter/Button). */
-export function TourFiltersBar({ filters, tab, years, people, currentUserId }: Props) {
+export function TourFiltersBar({ filters, tab, years, people, companions, currentUserId }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const [scale, setScale] = useState<DifficultyScale | "">(filters.difficultyScale ?? "");
   const submit = () => formRef.current?.requestSubmit();
-  const type = [filters.type ?? []].flat()[0] ?? "";
-  const active = Boolean(type || filters.year || filters.search || (tab === "shared" && filters.person) || filters.difficultyScale || filters.aborted !== undefined);
+  const types = [filters.type ?? []].flat();
+  const selYears = [filters.year ?? []].flat().map(String);
+  const withs = [filters.companion ?? []].flat();
+  const active = Boolean(types.length || selYears.length || filters.search || withs.length || (tab === "shared" && filters.person) || filters.difficultyScale || filters.aborted !== undefined);
 
   return (
     <form ref={formRef} action="/tours" method="get" className="space-y-3">
@@ -56,22 +60,22 @@ export function TourFiltersBar({ filters, tab, years, people, currentUserId }: P
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-        <NativeSelect name="year" defaultValue={filters.year ?? ""} onChange={submit} aria-label="Jahr">
-          <option value="">Alle Jahre</option>
-          {years.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect name="type" defaultValue={type} onChange={submit} aria-label="Tourtyp">
-          <option value="">Alle Typen</option>
-          {TOUR_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {TOUR_TYPE_LABELS[t]}
-            </option>
-          ))}
-        </NativeSelect>
+        <MultiSelect
+          name="year"
+          defaultValue={selYears}
+          onCommit={submit}
+          placeholder="Alle Jahre"
+          aria-label="Jahre"
+          options={years.map((y) => ({ value: String(y), label: String(y) }))}
+        />
+        <MultiSelect
+          name="type"
+          defaultValue={types}
+          onCommit={submit}
+          placeholder="Alle Typen"
+          aria-label="Tourtypen"
+          options={TOUR_TYPES.map((t) => ({ value: t, label: TOUR_TYPE_LABELS[t] }))}
+        />
         {tab === "done" && (
           <NativeSelect name="aborted" defaultValue={filters.aborted === undefined ? "" : filters.aborted ? "1" : "0"} onChange={submit} aria-label="Abgebrochene">
           <option value="">Auch abgebrochene</option>
@@ -88,6 +92,16 @@ export function TourFiltersBar({ filters, tab, years, people, currentUserId }: P
             </option>
           ))}
         </NativeSelect>
+        )}
+        {companions.length > 0 && (
+          <MultiSelect
+            name="with"
+            defaultValue={withs}
+            onCommit={submit}
+            placeholder="Alle Tourenpartner"
+            aria-label="Tourenpartner"
+            options={companions}
+          />
         )}
         <NativeSelect
           name="scale"

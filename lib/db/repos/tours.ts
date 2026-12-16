@@ -76,6 +76,15 @@ export function buildTourFilterConditions(userId: string, filters: TourFilters =
   if (filters.tab === "shared") conds.push(sql`${tours.ownerId} <> ${userId}`);
   if (filters.aborted !== undefined) conds.push(eq(tours.aborted, filters.aborted));
   if (filters.person) conds.push(eq(tours.ownerId, filters.person));
+  if (filters.companion) {
+    const parts = [filters.companion].flat().map((c) => {
+      const val = c.slice(2);
+      return c.startsWith("u:")
+        ? sql`${tourCompanions.userId} = ${val}`
+        : sql`lower(trim(${tourCompanions.name})) = ${val.trim().toLocaleLowerCase("de")}`;
+    });
+    conds.push(sql`exists (select 1 from ${tourCompanions} where ${tourCompanions.tourId} = ${tours.id} and (${sql.join(parts, sql` or `)}))`);
+  }
   if (filters.status) {
     const s = Array.isArray(filters.status) ? filters.status : [filters.status];
     if (s.length) conds.push(inArray(tours.status, s));
@@ -84,7 +93,10 @@ export function buildTourFilterConditions(userId: string, filters: TourFilters =
     const t = Array.isArray(filters.type) ? filters.type : [filters.type];
     if (t.length) conds.push(inArray(tours.type, t));
   }
-  if (filters.year) conds.push(sql`extract(year from ${tours.date}) = ${filters.year}`);
+  if (filters.year) {
+    const ys = [filters.year].flat();
+    if (ys.length) conds.push(sql`extract(year from ${tours.date}) in (${sql.join(ys.map((y) => sql`${y}`), sql`, `)})`);
+  }
   if (filters.search?.trim()) {
     const q = `%${escapeLike(filters.search.trim())}%`;
     conds.push(
@@ -215,8 +227,8 @@ export async function getTourTabCounts(userId: string): Promise<Record<"ideas" |
   return { ideas, done, shared };
 }
 
-export async function getFilterOptions(userId: string): Promise<{ years: number[]; people: { id: string; name: string }[] }> {
-  const [yearRows, peopleRows] = await Promise.all([
+export async function getFilterOptions(userId: string): Promise<{ years: number[]; people: { id: string; name: string }[]; companions: { value: string; label: string }[] }> {
+  const [yearRows, peopleRows, companionRows] = await Promise.all([
     db
       .selectDistinct({ year: sql<number>`extract(year from ${tours.date})::int` })
       .from(tours)
@@ -226,8 +238,25 @@ export async function getFilterOptions(userId: string): Promise<{ years: number[
       .from(tours)
       .innerJoin(users, eq(users.id, tours.ownerId))
       .where(tourReadableBy(userId)),
+    db
+      .selectDistinct({ userId: tourCompanions.userId, name: sql<string>`coalesce(${tourCompanions.name}, ${publicUserNameSql})` })
+      .from(tourCompanions)
+      .innerJoin(tours, eq(tours.id, tourCompanions.tourId))
+      .leftJoin(users, eq(users.id, tourCompanions.userId))
+      .where(tourReadableBy(userId)),
   ]);
+  const seen = new Set<string>();
+  const companions: { value: string; label: string }[] = [];
+  for (const r of companionRows) {
+    const value = r.userId ? `u:${r.userId}` : `n:${r.name}`;
+    const key = r.userId ? value : `n:${r.name.trim().toLocaleLowerCase("de")}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    companions.push({ value, label: r.name });
+  }
+  companions.sort((a, b) => a.label.localeCompare(b.label, "de"));
   return {
+    companions,
     years: yearRows.map((r) => r.year).filter((y) => y != null).sort((a, b) => b - a),
     people: peopleRows.sort((a, b) => a.name.localeCompare(b.name, "de")),
   };

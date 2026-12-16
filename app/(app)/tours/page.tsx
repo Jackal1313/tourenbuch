@@ -85,7 +85,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
         })}
       </nav>
 
-      <TourFiltersBar key={tab} filters={filters} tab={tab} years={options.years} people={options.people} currentUserId={user.id} />
+      <TourFiltersBar key={tab} filters={filters} tab={tab} years={options.years} people={options.people} companions={options.companions} currentUserId={user.id} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <span aria-live="polite">
