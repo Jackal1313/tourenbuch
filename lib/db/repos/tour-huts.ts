@@ -4,7 +4,7 @@
  * `syncTourHuts` laeuft innerhalb der Transaktion von `saveTourWithRelations`.
  */
 import "server-only";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { tourOwnedBy, tourReadableBy } from "../../authz";
 import { isIsoDate } from "../../dates";
 import { hutSuggestionMode, type HutSuggestionMode } from "../../hut-suggestions";
@@ -316,4 +316,42 @@ export async function dismissHutSuggestions(userId: string, tourId: string): Pro
     .where(and(eq(tours.id, tourId), tourOwnedBy(userId)))
     .returning({ id: tours.id });
   return rows.length > 0;
+}
+
+export interface OpenHutTour {
+  id: string;
+  title: string;
+  date: string | null;
+  huts: { ref: HutRef; name: string; ele: number | null; kind: HutStayKind }[];
+}
+
+/**
+ * Gemachte eigene Touren mit Huetten, fuer die noch kein eigener Besuch (Einkehr/Uebernachtung) eingetragen ist.
+ * Entspricht dem Modus "confirm" der Vorschlagskarte; ausgeblendete Touren (`hut_suggestions_dismissed`) fehlen.
+ * Neueste Tour zuerst.
+ */
+export async function listToursWithOpenHuts(userId: string): Promise<OpenHutTour[]> {
+  const rows = await db
+    .select({
+      id: tours.id,
+      title: tours.title,
+      date: tours.date,
+      hutRef: tourHuts.hutRef,
+      kind: tourHuts.kind,
+    })
+    .from(tours)
+    .innerJoin(tourHuts, eq(tourHuts.tourId, tours.id))
+    .leftJoin(hutVisits, and(eq(hutVisits.tourId, tours.id), eq(hutVisits.hutRef, tourHuts.hutRef), eq(hutVisits.userId, userId)))
+    .where(and(tourOwnedBy(userId), eq(tours.status, "done"), eq(tours.hutSuggestionsDismissed, false), isNull(hutVisits.id)))
+    .orderBy(desc(tours.date), asc(tours.id), asc(tourHuts.sortOrder));
+  if (!rows.length) return [];
+  const names = await resolveHutNames(userId, [...new Set(rows.map((r) => r.hutRef))]);
+  const byTour = new Map<string, OpenHutTour>();
+  for (const r of rows) {
+    let t = byTour.get(r.id);
+    if (!t) byTour.set(r.id, (t = { id: r.id, title: r.title, date: r.date, huts: [] }));
+    if (t.huts.some((h) => h.ref === r.hutRef)) continue;
+    t.huts.push({ ref: r.hutRef, name: names.get(r.hutRef) ?? r.hutRef, ele: getCatalogHut(r.hutRef)?.ele ?? null, kind: r.kind });
+  }
+  return [...byTour.values()];
 }

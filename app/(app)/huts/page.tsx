@@ -7,6 +7,7 @@ import { HutMapLoader } from "@/components/huts/hut-map-loader";
 import { HutBookCard } from "@/components/huts/hut-book-card";
 import { Button } from "@/components/ui/button";
 import { getHutBook, listHutViews, listOwnVisits } from "@/lib/db/repos/huts";
+import { listToursWithOpenHuts } from "@/lib/db/repos/tour-huts";
 import { filterHuts, hasActiveHutFilters, hutFiltersToSearchParams, HUTS_PAGE_SIZE, parseHutFilters, type OwnVisitIndex } from "@/lib/hut-filters";
 import { catalogHasHutres, catalogRanges } from "@/lib/huts";
 import { requireUser } from "@/lib/session";
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: "Hütten" };
 export default async function HutsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const filters = parseHutFilters(await searchParams);
-  const [all, visits, book] = await Promise.all([listHutViews(user.id), listOwnVisits(user.id), getHutBook(user.id)]);
+  const [all, visits, book, openTours] = await Promise.all([listHutViews(user.id), listOwnVisits(user.id), getHutBook(user.id), listToursWithOpenHuts(user.id)]);
 
   const index = new Map<string, { kind: "overnight" | "stop"; season: "summer" | "winter" | null }[]>();
   const summary = new Map<string, OwnVisitSummary>();
@@ -64,6 +65,18 @@ export default async function HutsPage({ searchParams }: { searchParams: Promise
           </Button>
         </div>
       </div>
+
+      {openTours.length > 0 && (
+        <Link href="/huts/offen" className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm transition-colors hover:bg-accent">
+          <span>
+            <span className="font-medium">
+              {openTours.length} {openTours.length === 1 ? "Tour" : "Touren"}
+            </span>{" "}
+            mit Hütten ohne Besuch. Eingekehrt oder nicht?
+          </span>
+          <span className="shrink-0 text-muted-foreground">Ansehen</span>
+        </Link>
+      )}
 
       <HutBookCard stats={book.stats} names={Object.fromEntries(book.names)} />
 
