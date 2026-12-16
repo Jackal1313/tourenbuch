@@ -26,13 +26,6 @@ export function UrlImport({
   const [result, setResult] = useState<(ImportUrlResponse & { nonce: number }) | null>(null);
   const autoStarted = useRef(false);
 
-  useEffect(() => {
-    if (initialUrl && !autoStarted.current) {
-      autoStarted.current = true;
-      void importUrl(initialUrl);
-    }
-  }, [initialUrl]); // eslint-disable-line react-hooks/exhaustive-deps
-
   function run(e: React.FormEvent) {
     e.preventDefault();
     void importUrl(url);
@@ -61,6 +54,13 @@ export function UrlImport({
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (initialUrl && !autoStarted.current) {
+      autoStarted.current = true;
+      void importUrl(initialUrl);
+    }
+  }, [initialUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const t = result?.tour;
   return (
