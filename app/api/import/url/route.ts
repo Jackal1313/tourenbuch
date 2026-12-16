@@ -33,6 +33,7 @@ export interface ImportUrlResponse {
 const STATUS: Record<ImportErrorCode, number> = {
   invalid_url: 400,
   blocked: 400,
+  blocked_by_site: 502,
   unsupported: 422,
   parse_failed: 422,
   unreachable: 502,

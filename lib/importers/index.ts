@@ -1,8 +1,8 @@
 /**
  * Registry der URL-Importer. Anleitung: `lib/importers/README.md`.
  *
- * Einen Importer anlegen = in `lib/importers/<site>.ts` exportieren und hier die vorbereitete
- * Import-Zeile und den Eintrag in `IMPORTERS` EINKOMMENTIEREN (nichts sonst anfassen).
+ * Einen Importer anlegen = in `lib/importers/<site>.ts` exportieren, hier die Import-Zeile und den Eintrag in
+ * `IMPORTERS` ergaenzen (alphabetisch).
  * Reihenfolge = Prioritaet; `opengraph` (Rueckfall fuer jede URL) bleibt als Letzter stehen.
  */
 import { isValidGrade } from "../difficulty";
@@ -13,29 +13,27 @@ import { safeFetchFn } from "./http";
 import { isIsoDate } from "../dates";
 
 // --- Site-Importer (alphabetisch, eine Zeile je Importer) ---
+import { alpenvereinaktiv } from "./alpenvereinaktiv";
+import { bergfex } from "./bergfex";
+import { bergsteigen } from "./bergsteigen";
 import { bergtourOnline } from "./bergtour-online";
-//
+import { hikr } from "./hikr";
 import { hoehenrausch } from "./hoehenrausch";
-//
 import { komoot } from "./komoot";
-//
-// import { outdooractive } from "./outdooractive";
-//
+import { outdooractive } from "./outdooractive";
 import { tourentipp } from "./tourentipp";
-//
 import { opengraph } from "./opengraph";
 
 export const IMPORTERS: readonly Importer[] = [
+  alpenvereinaktiv,
+  bergfex,
+  bergsteigen,
   bergtourOnline,
-  //
+  hikr,
   hoehenrausch,
-  //
   komoot,
-  //
-  // outdooractive,
-  //
+  outdooractive,
   tourentipp,
-  //
   // Rueckfall fuer jede URL: immer zuletzt
   opengraph,
 ];

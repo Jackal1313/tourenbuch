@@ -10,7 +10,7 @@ describe("unterstuetzte Seiten", () => {
     const sites = supportedSites();
     expect(sites.map((s) => s.id)).not.toContain("opengraph");
     expect(sites.length).toBe(IMPORTERS.length - 1);
-    expect(sites.map((s) => s.id)).toEqual(expect.arrayContaining(["komoot", "bergtour-online", "hoehenrausch", "tourentipp"]));
+    expect(sites.map((s) => s.id)).toEqual(expect.arrayContaining(["komoot", "bergtour-online", "hoehenrausch", "tourentipp", "bergfex", "bergsteigen", "hikr", "alpenvereinaktiv", "outdooractive"]));
     for (const s of sites) expect(s.label).toBeTruthy();
   });
 });

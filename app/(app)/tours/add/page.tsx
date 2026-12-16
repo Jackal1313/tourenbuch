@@ -57,7 +57,7 @@ export default async function AddTourPage({ searchParams }: { searchParams: Prom
                   ))}
                 </ul>
                 <p className="pt-1 text-xs text-muted-foreground">
-                  Andere Seiten liefern nur Titel, Bild und Link. alpenvereinaktiv und Outdooractive blockieren automatische Abrufe: dort die GPX-Datei herunterladen und unter 2. hochladen.
+                  Andere Seiten liefern nur Titel, Bild und Link. hikr.org, alpenvereinaktiv und Outdooractive blockieren automatische Abrufe (bei Sperre erscheint ein Hinweis): dort die GPX-Datei herunterladen und unter 2. hochladen.
                 </p>
               </div>
             </CardContent>
