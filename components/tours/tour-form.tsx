@@ -136,8 +136,9 @@ export function TourForm({ initial, importSource }: { initial: TourFormInitial; 
       setV((o) => ({
         ...o,
         title: o.title || p.title || file.name.replace(/\.(gpx|fit)(\.gz)?$/i, ""),
-        date: p.date || o.date,
-        startTime: p.startTime || o.startTime,
+        // Bei einer Idee kein Datum/Uhrzeit aus dem Track (auch nicht beim URL-Import mit GPX) uebernehmen.
+        date: o.status === "idea" ? o.date : p.date || o.date,
+        startTime: o.status === "idea" ? o.startTime : p.startTime || o.startTime,
         distanceKm: String(p.distanceKm).replace(".", ","),
         ascentM: p.ascentM == null ? o.ascentM : String(p.ascentM),
         descentM: p.descentM == null ? o.descentM : String(p.descentM),
