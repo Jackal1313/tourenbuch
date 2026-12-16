@@ -139,11 +139,12 @@ export function TourForm({ initial, importSource }: { initial: TourFormInitial; 
         // Bei einer Idee kein Datum/Uhrzeit aus dem Track (auch nicht beim URL-Import mit GPX) uebernehmen.
         date: o.status === "idea" ? o.date : p.date || o.date,
         startTime: o.status === "idea" ? o.startTime : p.startTime || o.startTime,
-        distanceKm: String(p.distanceKm).replace(".", ","),
-        ascentM: p.ascentM == null ? o.ascentM : String(p.ascentM),
-        descentM: p.descentM == null ? o.descentM : String(p.descentM),
-        duration: p.durationS == null ? o.duration : formatDuration(p.durationS),
-        maxAltM: p.maxAltM == null ? o.maxAltM : String(p.maxAltM),
+        // Bei einer Idee Kennzahlen nicht mit Track-Werten ueberschreiben (Quellseite hat Vorrang), nur leere Felder fuellen.
+        distanceKm: o.status === "idea" && o.distanceKm ? o.distanceKm : String(p.distanceKm).replace(".", ","),
+        ascentM: p.ascentM == null || (o.status === "idea" && o.ascentM) ? o.ascentM : String(p.ascentM),
+        descentM: p.descentM == null || (o.status === "idea" && o.descentM) ? o.descentM : String(p.descentM),
+        duration: p.durationS == null || (o.status === "idea" && o.duration) ? o.duration : formatDuration(p.durationS),
+        maxAltM: p.maxAltM == null || (o.status === "idea" && o.maxAltM) ? o.maxAltM : String(p.maxAltM),
       }));
     } catch {
       setFileError("Die Datei konnte nicht hochgeladen werden.");
