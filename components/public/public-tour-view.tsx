@@ -57,7 +57,7 @@ export function PublicTourView({ tour, token }: { tour: PublicTourData; token: s
         )}
       </div>
 
-      {tour.track && <TourViewer track={tour.track} profile={tour.profile} publicView />}
+      {tour.track && <TourViewer track={tour.track} profile={tour.profile} />}
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {tour.distanceM != null && <Figure icon={RulerIcon} label="Strecke" value={formatKm(tour.distanceM)} />}

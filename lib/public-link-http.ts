@@ -9,7 +9,7 @@ import { resolveLink, type ResolvedShareLink } from "./share-links";
 export const PUBLIC_HEADERS: Record<string, string> = {
   "Cache-Control": "no-store",
   "X-Robots-Tag": "noindex, nofollow, noarchive",
-  "Referrer-Policy": "no-referrer",
+  "Referrer-Policy": "strict-origin",
   "X-Content-Type-Options": "nosniff",
 };
 

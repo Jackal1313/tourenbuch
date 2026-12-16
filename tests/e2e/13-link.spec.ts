@@ -83,7 +83,7 @@ test.describe("Geheime Links", () => {
     const res = await anon.page.goto(url1);
     expect(res!.status()).toBe(200);
     expect(res!.headers()["x-robots-tag"]).toContain("noindex");
-    expect(res!.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(res!.headers()["referrer-policy"]).toBe("strict-origin");
     expect(res!.headers()["cache-control"]).toContain("no-store");
     expect(res!.headers()["x-content-type-options"]).toBe("nosniff");
     expect(anon.page.url()).toBe(url1);
@@ -109,7 +109,7 @@ test.describe("Geheime Links", () => {
     expect(photo.headers()["content-type"]).toMatch(/^image\//);
     expect(photo.headers()["cache-control"]).toContain("no-store");
     expect(photo.headers()["x-robots-tag"]).toContain("noindex");
-    expect(photo.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(photo.headers()["referrer-policy"]).toBe("strict-origin");
     expect((await anon.ctx.request.get(`${BASE_URL}/api/s/${token1}/gpx`)).status()).toBe(404);
     expect((await anon.ctx.request.get(`${BASE_URL}/api/photos/${photoId}`)).status()).toBe(401);
 
@@ -209,7 +209,7 @@ test.describe("Geheime Links", () => {
     const anon = await anonymous(browser);
     const res = await anon.page.goto(url);
     expect(res!.status()).toBe(200);
-    expect(res!.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(res!.headers()["referrer-policy"]).toBe("strict-origin");
     await expect(anon.page.getByRole("heading", { level: 1, name: "Listenlink Liste E2E" })).toBeVisible();
     await expect(anon.page.getByText("Öffentliche Beschreibung E2E")).toBeVisible();
     await expect(anon.page.getByText("von Axel Admin").first()).toBeVisible();

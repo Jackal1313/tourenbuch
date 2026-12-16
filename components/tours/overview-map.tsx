@@ -146,7 +146,6 @@ export function OverviewMap({ tours, hrefBase = "/tours" }: { tours: MapTour[]; 
       </div>
       <div className="relative overflow-hidden rounded-xl border">
         <div ref={container} className="h-[65vh] min-h-80 w-full" data-testid="overview-map" />
-        {!hrefBase.startsWith("/s/") && (
         <div className="absolute top-2 left-2 z-10 inline-flex overflow-hidden rounded-lg border bg-card/95 text-xs shadow" role="group" aria-label="Kartenebene">
           {(
             [
@@ -165,7 +164,6 @@ export function OverviewMap({ tours, hrefBase = "/tours" }: { tours: MapTour[]; 
             </button>
           ))}
         </div>
-        )}
       </div>
       <p className="text-sm text-muted-foreground" aria-live="polite">
         {visible.length} von {tours.length} {tours.length === 1 ? "Tour" : "Touren"} auf der Karte

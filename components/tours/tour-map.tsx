@@ -24,11 +24,9 @@ interface Props {
   /** Position, die vom Hoehenprofil gerade angezeigt wird. */
   hover: LngLat | null;
   className?: string;
-  /** Oeffentliche Links senden kein Referer: OSM-Standardkacheln liefern dann Platzhalter, daher nur Topo. */
-  hideBaseSwitch?: boolean;
 }
 
-export function TourMap({ track, summit, hover, className, hideBaseSwitch = false }: Props) {
+export function TourMap({ track, summit, hover, className }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const hoverMarker = useRef<maplibregl.Marker | null>(null);
@@ -85,7 +83,7 @@ export function TourMap({ track, summit, hover, className, hideBaseSwitch = fals
   return (
     <div className={cn("relative overflow-hidden rounded-xl border", className)}>
       <div ref={container} className="h-72 w-full sm:h-96" data-testid="tour-map" />
-      {!hideBaseSwitch && <div className="absolute top-2 left-2 z-10 inline-flex overflow-hidden rounded-lg border bg-card/95 text-xs shadow" role="group" aria-label="Kartenebene">
+      <div className="absolute top-2 left-2 z-10 inline-flex overflow-hidden rounded-lg border bg-card/95 text-xs shadow" role="group" aria-label="Kartenebene">
         {(
           [
             ["topo", "Topo"],
@@ -102,7 +100,7 @@ export function TourMap({ track, summit, hover, className, hideBaseSwitch = fals
             {label}
           </button>
         ))}
-      </div>}
+      </div>
     </div>
   );
 }

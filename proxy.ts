@@ -20,7 +20,7 @@ const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"
 const PUBLIC_LINK_HEADERS = {
   "Cache-Control": "no-store",
   "X-Robots-Tag": "noindex, nofollow, noarchive",
-  "Referrer-Policy": "no-referrer",
+  "Referrer-Policy": "strict-origin",
   "X-Content-Type-Options": "nosniff",
 };
 

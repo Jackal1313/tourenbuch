@@ -47,7 +47,7 @@ describe("proxy: geheime Freigabe-Links", () => {
     expect(res.headers.get("retry-after")).toBe("60");
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-robots-tag")).toContain("noindex");
-    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.get("referrer-policy")).toBe("strict-origin");
   });
 
   it("Rate-Limit-Speicher faellt aus -> nicht blockieren", async () => {

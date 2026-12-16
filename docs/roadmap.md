@@ -3,7 +3,7 @@
 Stand: nach v2 (Ideen/Gemacht, Teilen, Listen, Begleitung, geheime Links).
 
 ## Queue (feste Aufträge, Reihenfolge)
-1. v2 abschließen: Sicherheitsreview (Token, Rechte, Migration), Prod-Migration nach Plausibilitätsprüfung, Deploy, CSP scharf nach Browser-Klicktest, Kartenkacheln mit `Referrer-Policy: no-referrer` prüfen.
+1. v2 abschließen: Sicherheitsreview (Token, Rechte, Migration), Prod-Migration nach Plausibilitätsprüfung, Deploy, CSP scharf nach Browser-Klicktest, Kartenkacheln mit `Referrer-Policy` prüfen (erledigt: strict-origin).
 2. Konto Verena anlegen, drei gemachte Touren per URL-Import eintragen (Torkopf 18.10.2026, Seekarkreuz 29.11.2026, Hirschberg 06.12.2026), Begleitung eintragen.
 3. Logo überarbeiten: Buch muss erkennbar sein, Kreuz weniger prägnant (wirkt kirchlich). Mehrere Vorschläge erstellen.
 4. Neue Importer (erledigt 16.12.2026: bergfex, bergsteigen.com voll; hikr.org, alpenvereinaktiv.com, outdooractive.com blockiert -> `blocked_by_site`, GPX-Upload): bergfex, bergsteigen.com, hikr.org, alpenvereinaktiv.com, outdooractive.com. Bot-Sperren werden nicht umgangen; wo ein Abruf blockiert wird: GPX-Upload oder offizielle API.

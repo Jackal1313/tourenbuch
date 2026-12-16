@@ -6,7 +6,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 export const metadata: Metadata = {
   title: "Geteilt mit dir",
   robots: { index: false, follow: false, noarchive: true, nocache: true },
-  referrer: "no-referrer",
+  referrer: "origin",
 };
 
 export default function PublicShareLayout({ children }: { children: React.ReactNode }) {
