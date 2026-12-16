@@ -134,17 +134,13 @@ describe("Rate-Limit", () => {
 });
 
 describe("Aktivitaeten", () => {
-  it("Vorauswahl: Bergsport immer, Lauf/Rad nur ueber 300 Hm", () => {
+  it("Vorauswahl: nur Bergsport, Lauf/Rad nie", () => {
     for (const t of ["Hike", "Walk", "TrailRun", "BackcountrySki", "NordicSki", "Snowshoe", "RockClimbing"]) {
-      expect(isSuggestedActivity(t, 0)).toBe(true);
+      expect(isSuggestedActivity(t)).toBe(true);
     }
-    expect(isSuggestedActivity("Run", 300)).toBe(false);
-    expect(isSuggestedActivity("Run", 301)).toBe(true);
-    expect(isSuggestedActivity("Ride", 1200)).toBe(false);
-    expect(isSuggestedActivity("MountainBikeRide", 1200)).toBe(false);
-    expect(isSuggestedActivity("EBikeRide", null)).toBe(false);
-    expect(isSuggestedActivity("Swim", 5000)).toBe(false);
-    expect(isSuggestedActivity("WeightTraining", 0)).toBe(false);
+    for (const t of ["Run", "Ride", "MountainBikeRide", "EBikeRide", "GravelRide", "Swim", "WeightTraining"]) {
+      expect(isSuggestedActivity(t)).toBe(false);
+    }
   });
 
   it("ordnet Sportarten Tourtypen zu", () => {

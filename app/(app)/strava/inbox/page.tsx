@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { InboxIcon, SettingsIcon, TriangleAlertIcon } from "lucide-react";
+import { FootprintsIcon, InboxIcon, SettingsIcon, TriangleAlertIcon } from "lucide-react";
 import { ImportProgress } from "@/components/strava/import-progress";
 import { InboxFilters } from "@/components/strava/inbox-filters";
 import { InboxList, type InboxListItem } from "@/components/strava/inbox-list";
 import { Button } from "@/components/ui/button";
-import { getStravaStatus, listInbox, inboxOverview, type InboxFilters as Filters } from "@/lib/db/repos/strava";
+import { countPendingRunsAbove, getStravaStatus, listInbox, inboxOverview, type InboxFilters as Filters } from "@/lib/db/repos/strava";
 import { requireUser } from "@/lib/session";
-import { isSuggestedActivity, polylineToSvgPath, sportLabel } from "@/lib/strava/activities";
+import { isSuggestedActivity, polylineToSvgPath, RUN_HINT_MIN_ASCENT_M, sportLabel } from "@/lib/strava/activities";
 import { STRAVA_INBOX_STATES, type StravaInboxState } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Strava-Eingang" };
@@ -19,7 +19,9 @@ function parseFilters(sp: SP): Filters {
   const year = Number(one("year"));
   const state = one("state") || "pending";
   const type = one("type").slice(0, 60);
+  const minElev = Number(one("minElev"));
   return {
+    minElev: one("minElev") !== "" && Number.isFinite(minElev) && minElev >= 0 && minElev < 20000 ? minElev : undefined,
     year: Number.isInteger(year) && year > 1990 && year < 2200 ? year : undefined,
     type: type || undefined,
     state: (STRAVA_INBOX_STATES as readonly string[]).includes(state) ? (state as StravaInboxState) : "pending",
@@ -29,11 +31,13 @@ function parseFilters(sp: SP): Filters {
 export default async function StravaInboxPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireUser();
   const filters = parseFilters(await searchParams);
-  const [status, overview, { rows, truncated }] = await Promise.all([
+  const [status, overview, { rows, truncated }, runHintCount] = await Promise.all([
     getStravaStatus(user.id),
     inboxOverview(user.id),
     listInbox(user.id, filters),
+    countPendingRunsAbove(user.id, RUN_HINT_MIN_ASCENT_M),
   ]);
+  const runHintHref = `/strava/inbox?type=Run&minElev=${RUN_HINT_MIN_ASCENT_M}`;
 
   const items: InboxListItem[] = rows.map((r) => ({
     id: r.id,
@@ -47,7 +51,7 @@ export default async function StravaInboxPage({ searchParams }: { searchParams: 
     path: polylineToSvgPath(r.summaryPolyline),
     state: r.state,
     tourId: r.tourId,
-    suggested: isSuggestedActivity(r.type, r.elevGain),
+    suggested: isSuggestedActivity(r.type),
     importError: r.importError,
     remoteUpdated: Boolean(r.remoteUpdatedAt),
     remoteDeleted: Boolean(r.remoteDeletedAt),
@@ -93,8 +97,27 @@ export default async function StravaInboxPage({ searchParams }: { searchParams: 
             accepted={overview.counts.accepted}
             backfillRunning={status.connected && !status.backfillDone && !status.reauthRequired}
           />
+          {(filters.state ?? "pending") === "pending" && runHintCount > 0 && filters.minElev == null && (
+            <p className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
+              <FootprintsIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span>
+                {runHintCount} {runHintCount === 1 ? "Lauf" : "Läufe"} mit über {RUN_HINT_MIN_ASCENT_M} Höhenmetern – evtl. Trailruns.
+              </span>
+              <Link href={runHintHref} className="font-medium underline">
+                Anzeigen
+              </Link>
+            </p>
+          )}
+          {filters.minElev != null && (
+            <p className="text-sm text-muted-foreground">
+              Filter: über {filters.minElev} Höhenmeter.{" "}
+              <Link href={filters.type ? `/strava/inbox?type=${encodeURIComponent(filters.type)}` : "/strava/inbox"} className="font-medium underline">
+                Zurücksetzen
+              </Link>
+            </p>
+          )}
           <InboxFilters filters={filters} years={overview.years} types={overview.types} counts={overview.counts} />
-          <InboxList key={`${filters.state}-${filters.year ?? ""}-${filters.type ?? ""}`} items={items} state={filters.state ?? "pending"} />
+          <InboxList key={`${filters.state}-${filters.year ?? ""}-${filters.type ?? ""}-${filters.minElev ?? ""}`} items={items} state={filters.state ?? "pending"} />
           {truncated && (
             <p className="text-sm text-muted-foreground">Es werden nur die neuesten 1000 Einträge angezeigt – bitte nach Jahr oder Typ filtern.</p>
           )}

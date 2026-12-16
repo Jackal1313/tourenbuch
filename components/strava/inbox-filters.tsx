@@ -15,7 +15,7 @@ const STATE_TABS: { state: StravaInboxState; label: string }[] = [
 ];
 
 interface Props {
-  filters: { year?: number; type?: string; state?: StravaInboxState };
+  filters: { year?: number; type?: string; state?: StravaInboxState; minElev?: number };
   years: number[];
   types: string[];
   counts: Record<StravaInboxState, number>;
@@ -30,6 +30,7 @@ export function InboxFilters({ filters, years, types, counts }: Props) {
     if (s !== "pending") p.set("state", s);
     if (filters.year) p.set("year", String(filters.year));
     if (filters.type) p.set("type", filters.type);
+    if (filters.minElev != null) p.set("minElev", String(filters.minElev));
     const q = p.toString();
     return `/strava/inbox${q ? `?${q}` : ""}`;
   };
@@ -53,6 +54,7 @@ export function InboxFilters({ filters, years, types, counts }: Props) {
       </nav>
       <form ref={formRef} action="/strava/inbox" method="get" className="flex flex-wrap gap-2">
         {state !== "pending" && <input type="hidden" name="state" value={state} />}
+        {filters.minElev != null && <input type="hidden" name="minElev" value={filters.minElev} />}
         <label className="flex min-w-36 flex-1 items-center gap-2 text-sm sm:flex-none">
           <span className="text-muted-foreground">Jahr</span>
           <NativeSelect name="year" defaultValue={filters.year ?? ""} onChange={() => formRef.current?.requestSubmit()}>

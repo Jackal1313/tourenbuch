@@ -5,7 +5,7 @@
  * fuer vom Nutzer bestaetigte Zeilen.
  */
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { stravaInboxOwnedBy } from "../../authz";
 import type { InboxSummary } from "../../strava/activities";
 import type { StravaInboxState } from "../../types";
@@ -113,6 +113,8 @@ export interface InboxFilters {
   year?: number;
   type?: string;
   state?: StravaInboxState;
+  /** Nur Aktivitaeten mit mehr Anstieg (Hoehenmeter). */
+  minElev?: number;
 }
 
 /** Hoechstzahl angezeigter Zeilen je Filter. */
@@ -122,6 +124,7 @@ export async function listInbox(userId: string, f: InboxFilters = {}): Promise<{
   const conds: SQL[] = [stravaInboxOwnedBy(userId)];
   if (f.state) conds.push(eq(stravaInbox.state, f.state));
   if (f.type) conds.push(eq(stravaInbox.type, f.type));
+  if (f.minElev != null) conds.push(gt(stravaInbox.elevGain, f.minElev));
   if (f.year) conds.push(sql`extract(year from ${stravaInbox.startDate} at time zone 'Europe/Berlin') = ${f.year}`);
   const rows = await db
     .select()
@@ -154,6 +157,17 @@ export async function inboxOverview(userId: string): Promise<InboxOverview> {
   const c: Record<StravaInboxState, number> = { pending: 0, accepted: 0, ignored: 0, imported: 0 };
   for (const r of counts) c[r.state] = r.n;
   return { years: years.map((r) => r.y).sort((a, b) => b - a), types: types.map((r) => r.t), counts: c };
+}
+
+/** Offene Laeufe ("Run") mit mehr als `minElev` Hoehenmetern (evtl. Trailruns, Hinweis-Banner). */
+export async function countPendingRunsAbove(userId: string, minElev: number): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(stravaInbox)
+    .where(
+      and(stravaInboxOwnedBy(userId), eq(stravaInbox.state, "pending"), eq(stravaInbox.type, "Run"), gt(stravaInbox.elevGain, minElev)),
+    );
+  return row?.n ?? 0;
 }
 
 /** Anzahl offener Eintraege (Badge in der Navigation). */

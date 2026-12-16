@@ -20,15 +20,12 @@ export const MOUNTAIN_SPORT_TYPES = [
   "IceClimbing",
 ] as const;
 
-/** Nur mit nennenswertem Anstieg vorausgewaehlt. */
-export const CONDITIONAL_SPORT_TYPES = ["Run"] as const;
-export const CONDITIONAL_MIN_ASCENT_M = 300;
+/** Laeufe ("Run") werden nie vorgeschlagen, aber ab diesem Anstieg per Banner angezeigt (evtl. Trailruns). */
+export const RUN_HINT_MIN_ASCENT_M = 100;
 
 /** Ist die Aktivitaet ein Vorschlag fuers Tourenbuch (Vorauswahl im Eingang)? */
-export function isSuggestedActivity(type: string, elevGainM: number | null | undefined): boolean {
-  if ((MOUNTAIN_SPORT_TYPES as readonly string[]).includes(type)) return true;
-  if ((CONDITIONAL_SPORT_TYPES as readonly string[]).includes(type)) return (elevGainM ?? 0) > CONDITIONAL_MIN_ASCENT_M;
-  return false;
+export function isSuggestedActivity(type: string): boolean {
+  return (MOUNTAIN_SPORT_TYPES as readonly string[]).includes(type);
 }
 
 const TYPE_MAP: Record<string, TourType> = {
