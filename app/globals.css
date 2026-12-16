@@ -9,7 +9,7 @@
  * Farbthema "Alpenglühen" (siehe PLAN.md "Logo & Farbthema").
  * Rohfarben als --tb-*, darauf gemappt die shadcn-Tokens (--primary, --card, ...).
  * Zusaetzliche App-Tokens: alpenglow, glacier, rock, status-*.
- * Nutzung in Tailwind: bg-primary, text-alpenglow, border-status-planned, ...
+ * Nutzung in Tailwind: bg-primary, text-alpenglow, border-status-idea, ...
  */
 @theme inline {
   --color-background: var(--background);
@@ -57,7 +57,7 @@
   --color-paper: var(--tb-paper);
   --color-slate-ink: var(--tb-slate);
   --color-status-done: var(--tb-latsche);
-  --color-status-planned: var(--tb-alpenglow);
+  --color-status-idea: var(--tb-alpenglow);
   --color-status-aborted: var(--tb-rock);
 
   --radius-sm: calc(var(--radius) * 0.6);

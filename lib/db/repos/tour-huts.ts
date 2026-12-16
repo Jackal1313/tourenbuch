@@ -10,7 +10,7 @@ import { isIsoDate } from "../../dates";
 import { hutSuggestionMode, type HutSuggestionMode } from "../../hut-suggestions";
 import { suggestSeason } from "../../hut-utils";
 import { getCatalogHut } from "../../huts";
-import { HUT_STAY_KINDS, type HutRef, type HutStayKind } from "../../types";
+import { HUT_STAY_KINDS, type HutRef, type HutStayKind, type TourStatus } from "../../types";
 import { db } from "../index";
 import { hutVisits, tourHuts, tours } from "../schema";
 import { lockCustomHutRefs, resolveHutNames, suggestHutViewsNearTrack } from "./huts";
@@ -166,7 +166,7 @@ export interface HutSuggestionData {
   mode: HutSuggestionMode;
   /** Tourdatum als Standard fuer das Besuchsdatum (ISO) oder "". */
   tourDate: string;
-  status: "planned" | "done" | "aborted";
+  status: TourStatus;
   items: HutSuggestionItem[];
 }
 
@@ -259,7 +259,7 @@ export async function acceptTrackHutSuggestions(userId: string, tourId: string, 
     const allowed = new Set<string>(data.items.map((i) => i.ref));
     const picked = picks.filter((p) => allowed.has(p.ref));
     if (picked.length !== picks.length) return { ok: false, error: "invalid" } as const;
-    const createVisit = cur.status !== "planned";
+    const createVisit = cur.status === "done";
     const writes: TourHutWrite[] = picked.map((p) => ({
       hutRef: p.ref as HutRef,
       kind: p.kind,

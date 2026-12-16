@@ -10,7 +10,6 @@ import { listPhotoBlobKeys } from "@/lib/db/repos/photos";
 import { hutExists } from "@/lib/db/repos/huts";
 import { visitNights, type TourHutWrite } from "@/lib/db/repos/tour-huts";
 import { deleteTour, getTourForEdit, saveTourWithRelations, type TourWrite } from "@/lib/db/repos/tours";
-import { planSnapshot } from "@/lib/plan";
 import { clearWeather, saveManualWeather } from "@/lib/db/repos/weather";
 import { runJobs } from "@/lib/jobs";
 import { requireUser } from "@/lib/session";
@@ -67,7 +66,7 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
   const startedAt: Date | null = input.startTime && date ? berlinLocalToDate(date, input.startTime) : trackStart;
   const endDate = input.endDate && date && input.endDate >= date ? input.endDate : null;
 
-  // Huetten: nur bekannte Eintraege; Besuche entstehen nur bei bestaetigter Auswahl und nicht fuer geplante Touren
+  // Huetten: nur bekannte Eintraege; Besuche entstehen nur bei bestaetigter Auswahl und nicht fuer Ideen
   const hutWrites: TourHutWrite[] = [];
   for (const h of input.huts) {
     if (!(await hutExists(h.ref))) return fail("Eine gewählte Hütte ist unbekannt. Bitte Auswahl prüfen.", { huts: "Eine gewählte Hütte ist unbekannt." });
@@ -76,7 +75,7 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
       kind: h.kind,
       date: h.date ?? null,
       nights: visitNights(h.kind, h.nights ?? (h.kind === "overnight" ? 1 : 0)),
-      createVisit: h.createVisit && input.status !== "planned",
+      createVisit: h.createVisit && input.status === "done",
     });
   }
 
@@ -97,11 +96,8 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
     notes: input.notes,
     rating: input.rating == null ? null : Math.round(input.rating),
     visibility: input.visibility,
+    aborted: input.aborted,
   };
-  // Geplant -> gemacht ueber das Formular: Plan-Werte als Vergleich einfrieren
-  if (existing && existing.status === "planned" && input.status !== "planned" && !existing.plan) {
-    fields.plan = planSnapshot(existing);
-  }
   if (processed) {
     fields.track = processed.track;
     fields.startPoint = processed.startPoint;
@@ -131,7 +127,14 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
     const saved = await saveTourWithRelations(
       user.id,
       existing?.id ?? null,
-      { fields, difficulties: input.difficulties, peaks: input.peaks, shareGroupIds: input.visibility === "groups" ? input.shareGroupIds : [], huts: hutWrites },
+      {
+        fields,
+        difficulties: input.difficulties,
+        peaks: input.peaks,
+        huts: hutWrites,
+        // Begleitung nur bei gemachten Touren; bei Ideen bleibt sie unveraendert
+        companions: input.status === "done" ? input.companions : undefined,
+      },
       id,
     );
     if (!saved) {
@@ -139,7 +142,7 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
       return fail("Die Tour konnte nicht gespeichert werden.");
     }
     if (removeTrack && existing?.gpxKey) await store.delete(existing.gpxKey).catch(() => {});
-    if (saved.status !== "planned" && saved.date) {
+    if (saved.status === "done" && saved.date) {
       await enqueueWeatherFetch(saved);
       runJobsSoon();
     }

@@ -167,7 +167,7 @@ export function InboxList({ items, state }: { items: InboxListItem[]; state: Str
             >
               {TOUR_VISIBILITIES.map((v) => (
                 <option key={v} value={v}>
-                  {v === "groups" ? "Meine Gruppen" : TOUR_VISIBILITY_LABELS[v]}
+                  {TOUR_VISIBILITY_LABELS[v]}
                 </option>
               ))}
             </NativeSelect>

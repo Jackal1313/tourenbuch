@@ -43,8 +43,7 @@ function row(over: Partial<TourExportRow["tour"]> = {}, rest: Partial<TourExport
       { scale: "uiaa", grade: "III" },
     ],
     weather: null,
-    participants: ["Anna", "Ben"],
-    groups: [],
+    companions: ["Anna", "Ben"],
     ...rest,
   } as TourExportRow;
 }
@@ -70,6 +69,11 @@ describe("Tour-CSV", () => {
     expect(r[7]).toBe("SAC-Hochtourenskala | UIAA");
     expect(r[8]).toBe("ZS | III");
     expect(r[19]).toBe("Anna; Ben");
+  });
+
+  it("abgebrochene Touren und Ideen im Status", () => {
+    expect(tourCsvRow(row({ aborted: true }))[2]).toBe("Abgebrochen");
+    expect(tourCsvRow(row({ status: "idea" }))[2]).toBe("Idee");
   });
 
   it("liefert vollstaendiges CSV mit BOM, gequotetem Titel/Notizen und Dezimalkomma", () => {

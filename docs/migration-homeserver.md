@@ -253,6 +253,7 @@ Werte der Spalte „neu“ stehen in der Stack-`.env` (Portainer). **Fett** = mu
 | `DATABASE_URL_MIGRATE` | nur lokal (`.env.supabase.local`, Session-Pooler) | entfällt im Stack; für Skripte lokal setzen |
 | `AUTH_SECRET` | **Vercel-Wert** | **gleich** |
 | `AUTH_TRUST_HOST` | `true` | `true` (im Compose fest) |
+| `TRUST_CF_IP` / `TRUST_PROXY_IP` | – (Vercel setzt `VERCEL` automatisch) | **`TRUST_CF_IP=1`** (nur über Cloudflare Tunnel erreichbar) oder `TRUST_PROXY_IP=1` (eigener Reverse Proxy setzt `x-real-ip`); sonst ist die Client-IP für Rate-Limits „unknown“ |
 | `STRAVA_TOKEN_KEY` | **Vercel-Wert (oder leer)** | **gleich** (leer bleibt leer, dann leitet sich der Schlüssel aus `AUTH_SECRET` ab) |
 | `STORAGE_DRIVER` | `s3` | `s3` |
 | `S3_ENDPOINT` | `https://<ref>.supabase.co/storage/v1/s3` | `http://minio:9000` |
@@ -283,6 +284,7 @@ Werte der Spalte „neu“ stehen in der Stack-`.env` (Portainer). **Fett** = mu
   für den Rollback). TTL vorher auf 60 s setzen, wenn der Eintrag *DNS only* ist; ein proxied Eintrag wirkt sofort.
 - Das TLS-Zertifikat erledigt Cloudflare. `AUTH_TRUST_HOST=true` ist gesetzt, damit Auth.js hinter dem Tunnel den
   `Host`/`X-Forwarded-*`-Headern vertraut; `APP_URL` muss `https://…` sein (Session-Cookie `__Secure-authjs.session-token`).
+- `TRUST_CF_IP=1` setzen: Rate-Limits der Share-Links und des Logins nutzen dann `cf-connecting-ip`. Nur setzen, wenn die App ausschließlich über den Tunnel erreichbar ist. Hinter einem eigenen Reverse Proxy stattdessen `TRUST_PROXY_IP=1` (der Proxy muss `x-real-ip` selbst setzen/überschreiben).
 - Cloudflare-WAF/Rate-Limiting nicht auf `/api/strava/webhook` und `/api/jobs/run` anwenden (Strava erwartet Antwort < 2 s).
 
 ## 8. Jobs

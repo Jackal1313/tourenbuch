@@ -1,4 +1,5 @@
-import type { DifficultyScale, HutStayKind } from "@/lib/types";
+import type { CompanionChip } from "@/lib/companions";
+import type { DifficultyScale, HutStayKind, TourStatus, TourVisibility } from "@/lib/types";
 
 export interface RouteDraft {
   routeId: string | null;
@@ -47,7 +48,9 @@ export interface DifficultyDraft {
 export interface TourFormInitial {
   id: string | null;
   title: string;
-  status: "planned" | "done" | "aborted";
+  status: TourStatus;
+  /** Gemachte Tour abgebrochen. */
+  aborted: boolean;
   date: string;
   endDate: string;
   startTime: string;
@@ -59,12 +62,12 @@ export interface TourFormInitial {
   maxAltM: string;
   notes: string;
   rating: number | null;
-  visibility: "private" | "groups" | "all_users";
-  /** Gruppen, an die die Tour geteilt ist. */
-  shareGroupIds: string[];
+  visibility: TourVisibility;
   difficulties: { scale: DifficultyScale; grade: string }[];
   peaks: Omit<PeakDraft, "key">[];
   huts: Omit<HutDraft, "key">[];
+  /** Begleitung (App-Nutzer mit Anzeigename, Freitext-Namen). */
+  companions: CompanionChip[];
   hasTrack: boolean;
   source: string;
 }

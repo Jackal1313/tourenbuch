@@ -147,7 +147,7 @@ describe.skipIf(!TEST_DB)("Strava (Integration, gemockt)", () => {
     const postgres = (await import("postgres")).default;
     const client = postgres(TEST_DB!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(client), { migrationsFolder: "drizzle" });
-    await client.unsafe("truncate users, invites, groups, tours, routes, jobs, rate_limits restart identity cascade");
+    await client.unsafe("truncate users, invites, tours, routes, jobs, rate_limits restart identity cascade");
     await client.end();
 
     m = {

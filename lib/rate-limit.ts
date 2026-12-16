@@ -23,6 +23,14 @@ export async function hit({ key, limit, windowSec }: RateLimitRule): Promise<boo
   return Number(rows[0]?.count ?? 0) <= limit;
 }
 
+/** Liest den Zaehler, ohne zu zaehlen: true, solange das Limit im laufenden Fenster noch nicht erreicht ist. */
+export async function underLimit({ key, limit, windowSec }: RateLimitRule): Promise<boolean> {
+  const rows = await db.execute<{ count: number }>(sql`
+    select count from rate_limits
+    where key = ${key} and window_start >= now() - make_interval(secs => ${windowSec})`);
+  return Number(rows[0]?.count ?? 0) < limit;
+}
+
 /** Prueft mehrere Regeln; alle werden gezaehlt, Ergebnis false sobald eine verletzt ist. */
 export async function hitAll(rules: RateLimitRule[]): Promise<boolean> {
   const results = await Promise.all(rules.map(hit));

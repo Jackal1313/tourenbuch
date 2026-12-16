@@ -11,7 +11,6 @@ import {
   integer,
   jsonb,
   pgTable,
-  primaryKey,
   real,
   smallint,
   text,
@@ -19,18 +18,16 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { DifficultyScale, ElevationProfile, HutRef, PeakRouteRole, PlanSnapshot, TourType, WeatherSymbol } from "../../types";
+import type { DifficultyScale, ElevationProfile, HutRef, PeakRouteRole, TourType, WeatherSymbol } from "../../types";
 import { geographyLineString, geographyPoint } from "../postgis";
 import { users } from "./auth";
 import {
   hutStayKindEnum,
-  participantStatusEnum,
   tourSourceEnum,
   tourStatusEnum,
   tourVisibilityEnum,
   weatherSourceEnum,
 } from "./enums";
-import { groups } from "./groups";
 
 export const tours = pgTable(
   "tours",
@@ -40,6 +37,8 @@ export const tours = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     status: tourStatusEnum("status").notNull().default("done"),
+    /** Nur bei `status = done`: abgebrochen (z. B. Umkehr vor dem Gipfel). */
+    aborted: boolean("aborted").notNull().default(false),
     title: text("title").notNull(),
     /** Tourtag (Start). */
     date: date("date", { mode: "string" }),
@@ -66,8 +65,6 @@ export const tours = pgTable(
     /** 1–5 Sterne. */
     rating: smallint("rating"),
     visibility: tourVisibilityEnum("visibility").notNull().default("private"),
-    /** Plan-Werte, eingefroren beim Markieren als "gemacht" (Plan vs. Ist). */
-    plan: jsonb("plan").$type<PlanSnapshot>(),
     /** Nutzer hat die Huettenvorschlaege am Track abgelehnt ("Keine davon"); Vorschlagskarte bleibt dauerhaft aus. */
     hutSuggestionsDismissed: boolean("hut_suggestions_dismissed").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -171,40 +168,6 @@ export const tourWeather = pgTable("tour_weather", {
     .$onUpdate(() => new Date()),
 });
 
-/** Freigabe einer Tour an eine Gruppe (wirksam bei visibility = 'groups'). */
-export const tourShares = pgTable(
-  "tour_shares",
-  {
-    tourId: uuid("tour_id")
-      .notNull()
-      .references(() => tours.id, { onDelete: "cascade" }),
-    groupId: uuid("group_id")
-      .notNull()
-      .references(() => groups.id, { onDelete: "cascade" }),
-    sharedBy: text("shared_by").references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.tourId, t.groupId] }), index("tour_shares_group_idx").on(t.groupId)],
-);
-
-/** Teilnehmer (geplante und gemachte Touren) mit Zu-/Absage. Teilnehmer sehen die Tour immer. */
-export const tourParticipants = pgTable(
-  "tour_participants",
-  {
-    tourId: uuid("tour_id")
-      .notNull()
-      .references(() => tours.id, { onDelete: "cascade" }),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    status: participantStatusEnum("status").notNull().default("invited"),
-    invitedBy: text("invited_by").references(() => users.id, { onDelete: "set null" }),
-    respondedAt: timestamp("responded_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.tourId, t.userId] }), index("tour_participants_user_idx").on(t.userId)],
-);
-
 export const tourPhotos = pgTable(
   "tour_photos",
   {
@@ -257,29 +220,4 @@ export const tourHuts = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [index("tour_huts_tour_idx").on(t.tourId), index("tour_huts_hut_idx").on(t.hutRef)],
-);
-
-/** Wunschliste (Gipfel/Routen/Touren, die man machen moechte). */
-export const wishlist = pgTable(
-  "wishlist",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    peakOsmId: bigint("peak_osm_id", { mode: "number" }),
-    peakName: text("peak_name"),
-    routeId: uuid("route_id").references(() => routes.id, { onDelete: "set null" }),
-    type: text("type").$type<TourType>(),
-    /** Freitext-Route (ohne Katalogeintrag). */
-    routeText: text("route_text"),
-    sourceUrl: text("source_url"),
-    notes: text("notes"),
-    priority: smallint("priority"),
-    /** Wenn daraus eine (geplante) Tour wurde. */
-    tourId: uuid("tour_id").references(() => tours.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [index("wishlist_user_idx").on(t.userId)],
 );

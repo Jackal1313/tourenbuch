@@ -69,6 +69,17 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy-Report-Only", value: csp },
         ],
       },
+      // Geheime Freigabe-Links (Seiten und Daten): nie cachen, nie weitergeben, nie indexieren.
+      // Steht nach der globalen Regel und ueberschreibt deren Referrer-Policy.
+      ...["/s/:path*", "/api/s/:path*"].map((source) => ({
+        source,
+        headers: [
+          { key: "Cache-Control", value: "no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      })),
     ];
   },
   turbopack: {

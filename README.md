@@ -42,7 +42,8 @@ Siehe [`.env.example`](.env.example). Wichtig:
 | Variable | Bedeutung |
 |---|---|
 | `APP_URL` | öffentliche Basis-URL (Links in E-Mails), in Produktion Pflicht. Auth.js' `AUTH_URL` wird beim Start daraus gesetzt (Schutz vor Host-Header-Poisoning im Magic Link) – `AUTH_URL` nicht separat setzen |
-| `TRUST_CF_IP` | `1`, wenn die App nur über Cloudflare (Tunnel/Proxy) erreichbar ist: dann gilt `cf-connecting-ip` als Client-IP für Rate-Limits. Auf Vercel wird automatisch `x-vercel-forwarded-for` genutzt, sonst `x-real-ip` bzw. der letzte `x-forwarded-for`-Eintrag (`lib/client-ip.ts`) |
+| `TRUST_CF_IP` | `1`, wenn die App nur über Cloudflare (Tunnel/Proxy) erreichbar ist: dann gilt `cf-connecting-ip` als Client-IP für Rate-Limits. Auf Vercel wird automatisch `x-vercel-forwarded-for` genutzt, sonst nur der letzte `x-forwarded-for`-Eintrag (`lib/client-ip.ts`) |
+| `TRUST_PROXY_IP` | `1`, wenn ein eigener Reverse Proxy `x-real-ip` selbst setzt/überschreibt: dann gilt `x-real-ip` als Client-IP. Ohne `VERCEL`, `TRUST_CF_IP` oder `TRUST_PROXY_IP` wird `x-real-ip` ignoriert (vom Client fälschbar); bei unbekannter IP entfällt der Fehlversuch-Lockout der Share-Links, das 60/min-Limit gilt weiter |
 | `DATABASE_URL` | Postgres mit PostGIS (lokal Docker, Cloud: Supabase-Connection-String; Pooler-tauglich, `prepare: false`) |
 | `AUTH_SECRET` | Auth.js-Secret (`npx auth secret`) |
 | `AUTH_TRUST_HOST` | `true` hinter Proxy/Tunnel/Vercel |

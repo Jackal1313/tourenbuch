@@ -4,6 +4,7 @@
  * in ein geprueftes `TourInput` mit DB-Einheiten (m, s).
  */
 import { z } from "zod";
+import { parseCompanionJson, type CompanionInput } from "./companions";
 import { isIsoDate, parseDuration } from "./dates";
 import { rawDateErrorForPrefix, rawInputError } from "./de-date-input";
 import { isValidGrade } from "./difficulty";
@@ -92,8 +93,8 @@ export const tourFormSchema = z
     notes: optText(20000),
     rating: optNumber(1, 5),
     visibility: z.enum(TOUR_VISIBILITIES),
-    /** Gruppen fuer die Freigabe (wirksam bei visibility = groups). */
-    shareGroupIds: z.array(z.uuid()).max(50).default([]),
+    /** Gemachte Tour abgebrochen (nur bei status = done wirksam). */
+    aborted: z.boolean().default(false),
     difficulties: z.array(difficultySchema).max(10).default([]),
     peaks: z.array(peakInputSchema).max(30).default([]),
     huts: z.array(hutInputSchema).max(40).default([]),
@@ -124,13 +125,15 @@ export interface TourInput {
   notes: string | null;
   rating: number | null;
   visibility: TourFormValues["visibility"];
-  shareGroupIds: string[];
+  aborted: boolean;
   difficulties: z.infer<typeof difficultySchema>[];
   peaks: z.infer<typeof peakInputSchema>[];
   huts: z.infer<typeof hutInputSchema>[];
+  /** Begleitung (nur bei gemachten Touren sinnvoll; die Action ignoriert sie sonst). */
+  companions: CompanionInput[];
 }
 
-export function toTourInput(v: TourFormValues): TourInput {
+export function toTourInput(v: TourFormValues, companions: CompanionInput[] = []): TourInput {
   return {
     title: v.title,
     status: v.status,
@@ -146,10 +149,11 @@ export function toTourInput(v: TourFormValues): TourInput {
     notes: v.notes ?? null,
     rating: v.rating ?? null,
     visibility: v.visibility,
-    shareGroupIds: [...new Set(v.shareGroupIds)],
+    aborted: v.status === "done" && v.aborted,
     difficulties: v.difficulties,
     peaks: v.peaks,
     huts: v.huts,
+    companions,
   };
 }
 
@@ -198,7 +202,7 @@ export function parseTourFormData(formData: FormData): ParseResult {
     const v = formData.get(key);
     if (typeof v === "string") raw[key] = v;
   }
-  raw.shareGroupIds = formData.getAll("shareGroupIds").filter((v): v is string => typeof v === "string" && v !== "");
+  raw.aborted = formData.get("aborted") === "on" || formData.get("aborted") === "1";
   raw.difficulties = jsonField(formData, "difficulties");
   raw.peaks = jsonField(formData, "peaks");
   raw.huts = jsonField(formData, "huts");
@@ -210,10 +214,13 @@ export function parseTourFormData(formData: FormData): ParseResult {
   }
   const hutDateError = rawDateErrorForPrefix(formData, "hutdate-");
   if (hutDateError) rawErrors.huts = `Hütten: ${hutDateError}`;
+  const companionsRaw = formData.get("companions");
+  const companions = parseCompanionJson(typeof companionsRaw === "string" ? companionsRaw : null);
+  if (companions === null) rawErrors.companions = "Die Begleitung konnte nicht gelesen werden.";
   const parsed = tourFormSchema.safeParse(raw);
   if (!parsed.success || Object.keys(rawErrors).length) {
     const fieldErrors = { ...(parsed.success ? {} : fieldErrorsFromZod(parsed.error)), ...rawErrors };
     return { ok: false, message: Object.values(fieldErrors)[0] ?? "Bitte die Eingaben prüfen.", fieldErrors };
   }
-  return { ok: true, input: toTourInput(parsed.data) };
+  return { ok: true, input: toTourInput(parsed.data, companions ?? []) };
 }

@@ -42,7 +42,7 @@ describe.skipIf(!TEST_DB)("Phase 6 (Integration)", () => {
     const postgres = (await import("postgres")).default;
     const client = postgres(TEST_DB!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(client), { migrationsFolder: "drizzle" });
-    await client.unsafe("truncate users, invites, groups, tours, routes, jobs restart identity cascade");
+    await client.unsafe("truncate users, invites, tours, routes, jobs restart identity cascade");
     await client.end();
     m = {
       schema: await import("@/lib/db/schema"),
@@ -69,10 +69,11 @@ describe.skipIf(!TEST_DB)("Phase 6 (Integration)", () => {
 
     await mk(u.a, "Glockner 2024", { date: "2024-08-01", ascentM: 1500, distanceM: 14000, track }, [{ osmId: 1, name: "Großglockner", ele: 3798, up: { name: "Stüdlgrat" } }], [{ scale: "sac_alpine", grade: "ZS" }]);
     await mk(u.a, "Glockner 2025", { date: "2025-08-01", ascentM: 1400, track }, [{ osmId: 1, name: "Großglockner", ele: 3798, up: { name: "Normalweg" } }]);
-    await mk(u.a, "Geplant", { status: "planned", date: "2026-09-01", track }, [{ osmId: 1, name: "Großglockner", ele: 3798, up: { name: "Hofmannsweg" } }]);
+    await mk(u.a, "Idee", { status: "idea", date: "2026-09-01", track }, [{ osmId: 1, name: "Großglockner", ele: 3798, up: { name: "Hofmannsweg" } }]);
     await mk(u.a, "Ohne Track", { date: "2026-01-01" });
     await mk(u.b, "Bens private Tour", { visibility: "private", track }, [{ osmId: 1, name: "Großglockner", ele: 3798 }]);
     await mk(u.b, "Bens offene Tour", { visibility: "all_users", date: "2026-02-02", track }, [{ name: "Fremder Gipfel", ele: 2000 }]);
+    await mk(u.b, "Bens Umkehr", { aborted: true, date: "2026-03-03" }, [{ name: "Nicht erreicht", ele: 3000 }]);
   });
 
   afterAll(async () => {
@@ -91,7 +92,7 @@ describe.skipIf(!TEST_DB)("Phase 6 (Integration)", () => {
       expect((await m.stats.listOwnDoneToursForStats(u.c))).toEqual([]);
     });
 
-    it("Gipfelbuch: Gruppierung ueber Touren, geplante und fremde Touren zaehlen nicht", async () => {
+    it("Gipfelbuch: Gruppierung ueber Touren, Ideen, abgebrochene und fremde Touren zaehlen nicht", async () => {
       const book = m.peakBook.groupPeakBook(await m.stats.listOwnPeakBookRows(u.a));
       expect(book).toHaveLength(1);
       expect(m.peakBook.formatPeakLine(book[0]!)).toBe("Großglockner (3798 m) – 2× bestiegen: Stüdlgrat, Normalweg");
@@ -158,13 +159,13 @@ describe.skipIf(!TEST_DB)("Phase 6 (Integration)", () => {
       const asC = await m.tours.listToursForGpxExport(u.c);
       expect(asC.map((x) => x.title)).toEqual(["Bens offene Tour"]);
       const asA = await m.tours.listToursForGpxExport(u.a);
-      expect(asA.map((x) => x.title).sort()).toEqual(["Bens offene Tour", "Geplant", "Glockner 2025"]);
+      expect(asA.map((x) => x.title).sort()).toEqual(["Bens offene Tour", "Glockner 2025", "Idee"]);
       expect(asA.some((x) => x.title === "Ohne Track")).toBe(false);
       expect(asA.some((x) => x.title === "Bens private Tour")).toBe(false);
     });
 
     it("Filter wie beim CSV-Export (Person, Jahr) und ZIP-Dateinamen", async () => {
-      const own = await m.tours.listToursForGpxExport(u.a, { scope: "own", year: 2025 });
+      const own = await m.tours.listToursForGpxExport(u.a, { tab: "done", year: 2025 });
       expect(own.map((x) => x.title)).toEqual(["Glockner 2025"]);
       const { names } = m.zip.buildGpxZip(own.map((x) => ({ date: x.date, title: x.title, gpx: "<gpx/>" })));
       expect(names).toEqual(["2025-08-01-Glockner-2025.gpx"]);

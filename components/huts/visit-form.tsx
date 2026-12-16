@@ -6,12 +6,14 @@ import { PencilIcon, PlusIcon, StarIcon } from "lucide-react";
 import { saveVisitAction } from "@/app/(app)/huts/actions";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
+import { CompanionEditor, useCompanionOptions } from "@/components/tours/companion-editor";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { chipsToInput, type CompanionChip } from "@/lib/companions";
 import { suggestSeason } from "@/lib/hut-utils";
 import { HUT_STAY_KIND_LABELS, SEASON_LABELS } from "@/lib/labels";
 import { HUT_STAY_KINDS, SEASONS, type HutStayKind, type Season } from "@/lib/types";
@@ -27,6 +29,8 @@ export interface VisitDraft {
   tourId: string | null;
   rating: number | null;
   notes: string | null;
+  /** Begleitung am Besuch (nur fuer den Besitzer sichtbar). */
+  companions?: CompanionChip[];
 }
 
 /** Besuch eintragen (ohne `visit`) oder bearbeiten, im Dialog. Die Saison wird aus dem Datum vorgeschlagen, bleibt aber aenderbar. */
@@ -38,6 +42,8 @@ export function VisitDialog({ hutRef, hutName, visit, today }: { hutRef: string;
   const [season, setSeason] = useState<Season | "">(visit?.season ?? suggestSeason(visit ? visit.date : today) ?? "");
   const [seasonTouched, setSeasonTouched] = useState(Boolean(visit?.season));
   const [rating, setRating] = useState<number | null>(visit?.rating ?? null);
+  const [companions, setCompanions] = useState<CompanionChip[]>(visit?.companions ?? []);
+  const companionOptions = useCompanionOptions(open);
 
   function onDate(v: string) {
     setDate(v);
@@ -62,7 +68,11 @@ export function VisitDialog({ hutRef, hutName, visit, today }: { hutRef: string;
           <DialogTitle>{visit ? "Besuch bearbeiten" : "Besuch eintragen"}</DialogTitle>
           <DialogDescription>{hutName}</DialogDescription>
         </DialogHeader>
-        <ActionForm action={saveVisitAction} className="space-y-4" resetOnSuccess={!visit} onSuccess={() => setOpen(false)}>
+        <ActionForm action={saveVisitAction} className="space-y-4" resetOnSuccess={!visit} onSuccess={() => {
+          setOpen(false);
+          if (!visit) setCompanions([]);
+        }}
+        >
           {() => (
             <>
               <input type="hidden" name="hutRef" value={hutRef} />
@@ -142,6 +152,11 @@ export function VisitDialog({ hutRef, hutName, visit, today }: { hutRef: string;
                   ))}
                 </div>
                 <input type="hidden" name="rating" value={rating ?? ""} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Begleitung (privat, nur in deinem Hüttenbuch)</Label>
+                <CompanionEditor value={companions} onChange={setCompanions} options={companionOptions} idPrefix={`v-companion-${visit?.id ?? "new"}`} />
+                <input type="hidden" name="companions" value={JSON.stringify(chipsToInput(companions))} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor={`v-notes-${visit?.id ?? "new"}`}>Notizen (privat)</Label>

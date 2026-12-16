@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db } from "../index";
 import { users } from "../schema";
 import { normalizeEmail } from "../../invite-token";
@@ -17,7 +17,13 @@ export async function getUserById(id: string): Promise<UserRow | null> {
   return row ?? null;
 }
 
-/** Alle Nutzer (max. ~5) fuer Auswahllisten (Teilnehmer, Gruppen). */
+/**
+ * Anzeigename fuer andere Nutzer OHNE E-Mail-Adresse (Teilen, Begleitung, geteilte Listen):
+ * displayName > name > "Ohne Namen".
+ */
+export const publicUserNameSql = sql<string>`coalesce(nullif(${users.displayName}, ''), nullif(${users.name}, ''), 'Ohne Namen')`;
+
+/** Alle Nutzer (max. ~5) fuer Admin-Auswahllisten (mit E-Mail). */
 export async function listUsers() {
   return db
     .select({ id: users.id, email: users.email, name: users.name, displayName: users.displayName })
@@ -32,4 +38,9 @@ export function toSessionUser(row: Pick<UserRow, "id" | "email" | "name" | "disp
 /** Anzeigename: displayName > name > Teil vor dem @. */
 export function userLabel(u: { displayName?: string | null; name?: string | null; email: string }): string {
   return u.displayName || u.name || u.email.split("@")[0];
+}
+
+/** Anzeigename setzen (leer = zurueck auf Namen/E-Mail-Teil). */
+export async function updateUserDisplayName(userId: string, displayName: string | null): Promise<void> {
+  await db.update(users).set({ displayName }).where(eq(users.id, userId));
 }

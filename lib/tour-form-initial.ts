@@ -1,16 +1,19 @@
 import "server-only";
 import type { TourFormInitial } from "@/components/tours/form-types";
 import { berlinTime, formatDuration, todayBerlin } from "./dates";
+import { listTourCompanions } from "./db/repos/companions";
 import { getRoutes } from "./db/repos/routes";
 import { listTourHutDrafts } from "./db/repos/tour-huts";
 import type { TourDetail } from "./db/repos/tours";
 
-export function emptyTourFormInitial(): TourFormInitial {
+/** Leeres Formular; Idee: ohne Datum, Gemacht: Datum heute. */
+export function emptyTourFormInitial(status: TourFormInitial["status"] = "done"): TourFormInitial {
   return {
     id: null,
     title: "",
-    status: "done",
-    date: todayBerlin(),
+    status,
+    aborted: false,
+    date: status === "done" ? todayBerlin() : "",
     endDate: "",
     startTime: "",
     type: "mountain_hike",
@@ -22,10 +25,10 @@ export function emptyTourFormInitial(): TourFormInitial {
     notes: "",
     rating: null,
     visibility: "private",
-    shareGroupIds: [],
     difficulties: [],
     peaks: [],
     huts: [],
+    companions: [],
     hasTrack: false,
     source: "manual",
   };
@@ -35,7 +38,7 @@ const km = (m: number | null) => (m == null ? "" : String(Math.round(m / 10) / 1
 const num = (n: number | null) => (n == null ? "" : String(n));
 
 /** DB-Zeilen einer Tour -> Startwerte des Formulars (Gipfel mit gleicher `sortOrder` bilden einen Eintrag). */
-export async function tourToFormInitial(d: TourDetail, shareGroupIds: string[] = []): Promise<TourFormInitial> {
+export async function tourToFormInitial(d: TourDetail): Promise<TourFormInitial> {
   const t = d.tour;
   const routeRows = await getRoutes([...new Set(d.peaks.map((p) => p.routeId).filter((x): x is string => Boolean(x)))]);
   const routeById = new Map(routeRows.map((r) => [r.id, r]));
@@ -61,10 +64,12 @@ export async function tourToFormInitial(d: TourDetail, shareGroupIds: string[] =
     });
   }
   const hutRows = await listTourHutDrafts(t.ownerId, t.id);
+  const companions = await listTourCompanions(t.ownerId, t.id);
   return {
     id: t.id,
     title: t.title,
     status: t.status,
+    aborted: t.aborted,
     date: t.date ?? "",
     endDate: t.endDate ?? "",
     startTime: t.startedAt ? berlinTime(t.startedAt) : "",
@@ -77,7 +82,6 @@ export async function tourToFormInitial(d: TourDetail, shareGroupIds: string[] =
     notes: t.notes ?? "",
     rating: t.rating,
     visibility: t.visibility,
-    shareGroupIds,
     difficulties: d.difficulties,
     peaks,
     huts: hutRows.map((h) => ({
@@ -90,6 +94,7 @@ export async function tourToFormInitial(d: TourDetail, shareGroupIds: string[] =
       nights: h.nights,
       createVisit: h.createVisit,
     })),
+    companions: companions.map((c) => ({ userId: c.userId, name: c.name })),
     hasTrack: Boolean(t.gpxKey || t.track),
     source: t.source,
   };

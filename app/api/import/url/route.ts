@@ -5,8 +5,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { matchImportedHutNames } from "@/lib/db/repos/huts";
+import { recordImportEvent } from "@/lib/db/repos/import-events";
 import { findOwnToursBySourceUrl } from "@/lib/db/repos/tours";
 import { ImportError, importFromUrl, toUrl, type ImportErrorCode } from "@/lib/importers";
+import { eventFromError, eventFromResult, type ImportEventData } from "@/lib/importers/events";
 import { matchPeaks, type MatchedPeak } from "@/lib/importers/match-peaks";
 import { hitAll } from "@/lib/rate-limit";
 import { getCurrentUser } from "@/lib/session";
@@ -57,6 +59,16 @@ function urlVariants(...urls: string[]): string[] {
   return [...set];
 }
 
+/** Parser-Ueberwachung: nur Seitenkennung und Fehlercode, nie die URL. Fehler hier brechen den Import nicht ab. */
+async function track(ev: ImportEventData | null) {
+  if (!ev) return;
+  try {
+    await recordImportEvent(ev.site, ev.ok, ev.errorCode);
+  } catch (e) {
+    console.error("[import-url] Ereignis nicht gespeichert", e);
+  }
+}
+
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -72,9 +84,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Zu viele Importe in kurzer Zeit. Bitte in einer Stunde erneut versuchen." }, { status: 429 });
   }
 
+  let recorded = false;
   try {
     const input = toUrl(body.url);
     const result = await importFromUrl(input);
+        await track(eventFromResult(result));
+    recorded = true;
     const duplicates = await findOwnToursBySourceUrl(user.id, urlVariants(input.href, result.tour.sourceUrl));
     const res: ImportUrlResponse = {
       importerId: result.importerId,
@@ -93,9 +108,17 @@ export async function POST(req: Request) {
     return NextResponse.json(res);
   } catch (e) {
     if (e instanceof ImportError) {
+      let url: URL | null = null;
+      try {
+        url = toUrl(body.url);
+      } catch {
+        /* ungueltige Adresse: kein Ereignis */
+      }
+      await track(eventFromError(url, e));
       return NextResponse.json({ error: e.message, code: e.code }, { status: STATUS[e.code] });
     }
     console.error("[import-url]", e);
+    if (!recorded) await track({ site: "other", ok: false, errorCode: "internal" });
     return NextResponse.json({ error: "Der Import ist fehlgeschlagen. Bitte später erneut versuchen." }, { status: 500 });
   }
 }

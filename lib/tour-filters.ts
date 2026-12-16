@@ -8,10 +8,19 @@ import { DIFFICULTY_SCALES, TOUR_STATUSES, TOUR_TYPES, type DifficultyScale, typ
 export const TOUR_SORTS = ["date_desc", "date_asc"] as const;
 export type TourSort = (typeof TOUR_SORTS)[number];
 
+/**
+ * Reiter der Tourenseite: `ideas` = eigene Ideen, `done` = eigene gemachte Touren,
+ * `shared` = fuer mich lesbare Touren anderer (geteilt, Begleitung, Liste, alle Nutzer).
+ */
+export const TOUR_TABS = ["ideas", "done", "shared"] as const;
+export type TourTab = (typeof TOUR_TABS)[number];
+
 export interface TourFilters {
-  /** `own` = nur eigene, `shared` = nur fremde sichtbare, `all` (Standard) = beides. */
-  scope?: "all" | "own" | "shared";
+  /** Reiter; ohne Angabe alle lesbaren Touren (eigene und fremde, Karte/Export). */
+  tab?: TourTab;
   status?: TourStatus | TourStatus[];
+  /** `true` = nur abgebrochene, `false` = abgebrochene ausblenden, ohne Angabe = alle. */
+  aborted?: boolean;
   type?: TourType | TourType[];
   /** Kalenderjahr des Tourdatums. */
   year?: number;
@@ -44,8 +53,11 @@ function getAll(params: Params, key: string): string[] {
 /** Unbekannte/ungueltige Werte werden ignoriert (nie ein Fehler). */
 export function parseTourFilters(params: Params): TourFilters {
   const f: TourFilters = {};
-  const scope = get(params, "scope");
-  if (scope === "own" || scope === "shared") f.scope = scope;
+  const tab = get(params, "tab");
+  if (tab && (TOUR_TABS as readonly string[]).includes(tab)) f.tab = tab as TourTab;
+  const aborted = get(params, "aborted");
+  if (aborted === "1") f.aborted = true;
+  else if (aborted === "0") f.aborted = false;
 
   const status = getAll(params, "status").filter((s): s is TourStatus => (TOUR_STATUSES as readonly string[]).includes(s));
   if (status.length) f.status = status;
@@ -75,7 +87,8 @@ export function parseTourFilters(params: Params): TourFilters {
 /** Filter -> Query-String (nur gesetzte Werte), Gegenstueck zu `parseTourFilters`. */
 export function tourFiltersToSearchParams(f: TourFilters): URLSearchParams {
   const p = new URLSearchParams();
-  if (f.scope && f.scope !== "all") p.set("scope", f.scope);
+  if (f.tab) p.set("tab", f.tab);
+  if (f.aborted !== undefined) p.set("aborted", f.aborted ? "1" : "0");
   for (const s of f.status ? [f.status].flat() : []) p.append("status", s);
   for (const t of f.type ? [f.type].flat() : []) p.append("type", t);
   if (f.year) p.set("year", String(f.year));

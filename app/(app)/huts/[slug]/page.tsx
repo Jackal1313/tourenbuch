@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateDE, todayBerlin } from "@/lib/dates";
 import { canEditCustomHut } from "@/lib/authz";
+import { listHutVisitCompanions } from "@/lib/db/repos/companions";
 import { getHutView, listOverridesForHut, listVisitsForHut } from "@/lib/db/repos/huts";
 import { bookingLinks, BOOKING_LABELS, HUT_SOURCE_LABELS, mailHref, OVERRIDE_LABELS, safeWebsite, slugToRef, telHref } from "@/lib/hut-utils";
 import { getCatalogHut } from "@/lib/huts";
@@ -62,6 +63,10 @@ export default async function HutDetailPage({
     listOverridesForHut(user.id, ref),
     ref.startsWith("custom:") ? getCustomHut(ref.slice(7)) : Promise.resolve(null),
   ]);
+  const companionsByVisit = await listHutVisitCompanions(
+    user.id,
+    visits.map((v) => v.id),
+  );
   const catalog = ref.startsWith("custom:") ? undefined : getCatalogHut(ref);
   const hutresBase = process.env.HUTRES_BASE_URL;
   const links = bookingLinks(hut, hutresBase);
@@ -216,7 +221,7 @@ export default async function HutDetailPage({
                         hutRef={ref}
                         hutName={hut.name}
                         today={today}
-                        visit={{ id: v.id, date: v.date, kind: v.kind, nights: v.nights, season: v.season, winterraum: v.winterraum, tourId: v.tourId, rating: v.rating, notes: v.notes }}
+                        visit={{ id: v.id, date: v.date, kind: v.kind, nights: v.nights, season: v.season, winterraum: v.winterraum, tourId: v.tourId, rating: v.rating, notes: v.notes, companions: (companionsByVisit.get(v.id) ?? []).map((c) => ({ userId: c.userId, name: c.name })) }}
                       />
                       <ConfirmActionButton
                         action={deleteVisitAction}
@@ -237,6 +242,12 @@ export default async function HutDetailPage({
                       <Link href={`/tours/${v.tourId}`} className="underline underline-offset-2">
                         {v.tourTitle}
                       </Link>
+                    </p>
+                  )}
+                  {(companionsByVisit.get(v.id) ?? []).length > 0 && (
+                    <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="visit-companions">
+                      <UsersIcon className="size-3.5 shrink-0" aria-hidden />
+                      <span>Begleitung: {(companionsByVisit.get(v.id) ?? []).map((c) => c.name).join(", ")}</span>
                     </p>
                   )}
                   {v.notes && <p className="mt-2 text-sm whitespace-pre-line">{v.notes}</p>}

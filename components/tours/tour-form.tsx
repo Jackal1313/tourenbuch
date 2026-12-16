@@ -11,12 +11,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { chipsToInput } from "@/lib/companions";
 import { formatDuration } from "@/lib/dates";
 import { DEFAULT_SCALE_FOR_TYPE } from "@/lib/difficulty";
 import { TOUR_STATUS_LABELS, TOUR_TYPE_LABELS, TOUR_VISIBILITY_LABELS } from "@/lib/labels";
 import { MAX_TRACK_BYTES } from "@/lib/tour-form";
 import { TOUR_STATUSES, TOUR_TYPES, TOUR_VISIBILITIES, type DifficultyScale, type TourType } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { CompanionEditor, useCompanionOptions } from "./companion-editor";
 import { DifficultyEditor } from "./difficulty-editor";
 import { newKey, type DifficultyDraft, type HutDraft, type PeakDraft, type TourFormInitial } from "./form-types";
 import { HutEditor } from "./hut-editor";
@@ -55,7 +57,7 @@ export interface ImportSource {
   huts?: { name: string; ref: string | null; hutName: string | null; ele: number | null }[];
 }
 
-export function TourForm({ initial, importSource, groups = [] }: { initial: TourFormInitial; importSource?: ImportSource; groups?: { id: string; name: string }[] }) {
+export function TourForm({ initial, importSource }: { initial: TourFormInitial; importSource?: ImportSource }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [pending, startTransition] = useTransition();
   const [state, setState] = useState<TourFormState>(null);
@@ -75,12 +77,14 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
     maxAltM: initial.maxAltM,
     notes: initial.notes,
     visibility: initial.visibility,
+    aborted: initial.aborted,
   });
   const set = <K extends keyof typeof v>(k: K, value: (typeof v)[K]) => setV((o) => ({ ...o, [k]: value }));
-  const [shareIds, setShareIds] = useState<string[]>(initial.shareGroupIds);
   const [rating, setRating] = useState<number | null>(initial.rating);
   const [peaks, setPeaks] = useState<PeakDraft[]>(() => initial.peaks.map((p) => ({ ...p, key: newKey() })));
   const [huts, setHuts] = useState<HutDraft[]>(() => initial.huts.map((h) => ({ ...h, key: newKey() })));
+  const [companions, setCompanions] = useState(initial.companions);
+  const companionOptions = useCompanionOptions(v.status === "done");
   const [difficulties, setDifficulties] = useState<DifficultyDraft[]>(() =>
     initial.difficulties.length
       ? initial.difficulties.map((d) => ({ ...d, key: newKey() }))
@@ -179,7 +183,7 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
       kind: h.kind,
       date: h.date || null,
       nights: h.kind === "overnight" ? h.nights : 0,
-      createVisit: h.createVisit && v.status !== "planned",
+      createVisit: h.createVisit && v.status === "done",
     })),
   );
   const hutSuggestions = [
@@ -305,36 +309,17 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
               ))}
             </NativeSelect>
           </Field>
-          {v.visibility === "groups" && (
-            <fieldset className="space-y-2 sm:col-span-2">
-              <legend className="text-sm font-medium">Teilen mit Gruppen</legend>
-              {groups.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Du bist noch in keiner Gruppe. <Link href="/groups" className="underline">Gruppe anlegen</Link>, dann kannst du Touren mit ihr teilen.
-                </p>
-              ) : (
-                <ul className="grid gap-1.5 sm:grid-cols-2">
-                  {groups.map((g) => (
-                    <li key={g.id}>
-                      <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent/50">
-                        <input
-                          type="checkbox"
-                          name="shareGroupIds"
-                          value={g.id}
-                          checked={shareIds.includes(g.id)}
-                          onChange={(e) => setShareIds((ids) => (e.target.checked ? [...ids, g.id] : ids.filter((x) => x !== g.id)))}
-                          className="size-4 accent-[var(--primary)]"
-                        />
-                        {g.name}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {groups.length > 0 && shareIds.length === 0 && (
-                <p className="text-xs text-muted-foreground">Ohne ausgewählte Gruppe sehen nur du und eingeladene Teilnehmer die Tour.</p>
-              )}
-            </fieldset>
+          {v.status === "done" && (
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm sm:col-span-2">
+              <input
+                type="checkbox"
+                name="aborted"
+                checked={v.aborted}
+                onChange={(e) => set("aborted", e.target.checked)}
+                className="size-4 accent-[var(--primary)]"
+              />
+              Abgebrochen (z. B. vor dem Gipfel umgekehrt)
+            </label>
           )}
         </CardContent>
       </Card>
@@ -391,6 +376,22 @@ export function TourForm({ initial, importSource, groups = [] }: { initial: Tour
           <input type="hidden" name="difficulties" value={difficultiesJson} />
         </CardContent>
       </Card>
+
+      {v.status === "done" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Begleitung</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              App-Nutzer erhalten automatisch Lesezugriff auf diese Tour und sehen sie unter „Geteilt mit mir“. Namen ohne Konto sind nur eine Notiz.
+            </p>
+            <CompanionEditor value={companions} onChange={setCompanions} options={companionOptions} idPrefix="tour-companion" />
+            <input type="hidden" name="companions" value={JSON.stringify(chipsToInput(companions))} />
+            {errors.companions && <p className="text-sm text-destructive">{errors.companions}</p>}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

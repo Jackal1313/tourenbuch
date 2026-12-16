@@ -10,14 +10,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { ADMIN_NAV_ITEMS, NAV_ITEMS, isActivePath } from "./nav-items";
+import { ADD_NAV_ITEM, ADMIN_NAV_ITEMS, NAV_ITEMS, isActivePath, isItemActive } from "./nav-items";
 
-/** Untere Navigationsleiste auf kleinen Bildschirmen. */
-export function MobileNav({ isAdmin }: { isAdmin: boolean }) {
+/** Untere Navigationsleiste auf kleinen Bildschirmen: Touren, Karte, [+], Hütten, Mehr. */
+export function MobileNav({ isAdmin, stravaPending = 0 }: { isAdmin: boolean; stravaPending?: number }) {
   const pathname = usePathname();
   const barItems = NAV_ITEMS.filter((i) => i.mobile === "bar");
   const moreItems = [...NAV_ITEMS.filter((i) => i.mobile === "more"), ...(isAdmin ? ADMIN_NAV_ITEMS : [])];
-  const moreActive = moreItems.some((i) => isActivePath(pathname, i.href));
+  const moreActive = moreItems.some((i) => isItemActive(pathname, i));
+  const AddIcon = ADD_NAV_ITEM.icon;
 
   const itemClass = (active: boolean) =>
     cn(
@@ -25,25 +26,39 @@ export function MobileNav({ isAdmin }: { isAdmin: boolean }) {
       active && "text-primary",
     );
 
+  const link = (item: (typeof barItems)[number]) => {
+    const active = isItemActive(pathname, item);
+    const Icon = item.icon;
+    return (
+      <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={itemClass(active)}>
+        <Icon className="size-5" aria-hidden />
+        {item.label}
+      </Link>
+    );
+  };
+
   return (
     <nav
       aria-label="Hauptnavigation"
       className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
-      {barItems.map((item) => {
-        const active = isActivePath(pathname, item.href);
-        const Icon = item.icon;
-        return (
-          <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={itemClass(active)}>
-            <Icon className="size-5" aria-hidden />
-            {item.label}
-          </Link>
-        );
-      })}
+      {barItems.slice(0, 2).map(link)}
+      <Link
+        href={ADD_NAV_ITEM.href}
+        aria-label={ADD_NAV_ITEM.label}
+        aria-current={isActivePath(pathname, ADD_NAV_ITEM.href) ? "page" : undefined}
+        className="flex flex-1 items-center justify-center"
+      >
+        <span className="-mt-4 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md ring-4 ring-card">
+          <AddIcon className="size-6" aria-hidden />
+        </span>
+      </Link>
+      {barItems.slice(2).map(link)}
       <DropdownMenu>
-        <DropdownMenuTrigger className={itemClass(moreActive)}>
+        <DropdownMenuTrigger className={cn(itemClass(moreActive), "relative")}>
           <EllipsisIcon className="size-5" aria-hidden />
           Mehr
+          {stravaPending > 0 && <span className="absolute top-1.5 right-[calc(50%-1.1rem)] size-2 rounded-full bg-alpenglow" aria-hidden />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side="top" className="min-w-48">
           {moreItems.map((item) => {
@@ -53,6 +68,11 @@ export function MobileNav({ isAdmin }: { isAdmin: boolean }) {
                 <Link href={item.href}>
                   <Icon aria-hidden />
                   {item.label}
+                  {item.badge === "strava" && stravaPending > 0 && (
+                    <span className="ml-auto rounded-full bg-alpenglow px-1.5 text-[11px] leading-4 font-semibold text-alpenglow-foreground tabular-nums">
+                      {stravaPending > 99 ? "99+" : stravaPending}
+                    </span>
+                  )}
                 </Link>
               </DropdownMenuItem>
             );

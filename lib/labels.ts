@@ -5,7 +5,6 @@
 import type {
   CustomHutType,
   HutStayKind,
-  ParticipantStatus,
   Season,
   StravaInboxState,
   TourSource,
@@ -16,10 +15,12 @@ import type {
 } from "./types";
 
 export const TOUR_STATUS_LABELS: Record<TourStatus, string> = {
-  planned: "Geplant",
+  idea: "Idee",
   done: "Gemacht",
-  aborted: "Abgebrochen",
 };
+
+/** Badge fuer gemachte Touren mit Flag `aborted`. */
+export const TOUR_ABORTED_LABEL = "Abgebrochen";
 
 export const TOUR_TYPE_LABELS: Record<TourType, string> = {
   hike: "Wandern",
@@ -44,15 +45,7 @@ export const TOUR_SOURCE_LABELS: Record<TourSource, string> = {
 
 export const TOUR_VISIBILITY_LABELS: Record<TourVisibility, string> = {
   private: "Privat",
-  groups: "Gruppen",
   all_users: "Alle Nutzer",
-};
-
-export const PARTICIPANT_STATUS_LABELS: Record<ParticipantStatus, string> = {
-  invited: "Eingeladen",
-  accepted: "Zugesagt",
-  maybe: "Vielleicht",
-  declined: "Abgesagt",
 };
 
 export const WEATHER_SYMBOL_LABELS: Record<WeatherSymbol, string> = {

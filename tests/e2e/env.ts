@@ -35,5 +35,7 @@ export const SERVER_ENV: Record<string, string> = {
   EMAIL_FROM: "Tourenbuch E2E <tourenbuch@localhost>",
   STORAGE_DRIVER: "fs",
   STORAGE_FS_DIR: ".e2e-blobs",
+  // E2E-Tests setzen x-real-ip je Testfall (Rate-Limit je IP)
+  TRUST_PROXY_IP: "1",
   NEXT_TELEMETRY_DISABLED: "1",
 };

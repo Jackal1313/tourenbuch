@@ -17,6 +17,7 @@ export const HUT_CSV_HEADER = [
   "Winterraum",
   "Bewertung",
   "Tour",
+  "Begleitung",
   "Notizen",
 ] as const;
 
@@ -33,6 +34,7 @@ export function hutVisitCsvRow(r: HutVisitExportRow): CsvCell[] {
     v.winterraum ? "ja" : "nein",
     v.rating,
     r.tourTitle,
+    r.companions.join("; "),
     v.notes,
   ];
 }

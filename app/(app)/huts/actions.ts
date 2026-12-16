@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fail, ok, type ActionState } from "@/lib/action-state";
+import { parseCompanionJson } from "@/lib/companions";
+import { setHutVisitCompanions } from "@/lib/db/repos/companions";
 import {
   createCustomHut,
   createVisit,
@@ -40,6 +42,10 @@ export async function saveVisitAction(_prev: ActionState, formData: FormData): P
   const parsed = parseVisitFormData(formData);
   if (!parsed.ok) return fail(parsed.message);
   const visitId = String(formData.get("visitId") ?? "");
+  // Begleitung am Besuch: fehlt das Feld, bleibt sie unveraendert
+  const companionsRaw = formData.get("companions");
+  const companions = typeof companionsRaw === "string" ? parseCompanionJson(companionsRaw, user.id) : undefined;
+  if (companions === null) return fail("Die Begleitung konnte nicht gelesen werden.");
   const res = visitId ? await updateVisit(user.id, visitId, parsed.input) : await createVisit(user.id, parsed.input);
   if (!res.ok) {
     return fail(
@@ -49,6 +55,9 @@ export async function saveVisitAction(_prev: ActionState, formData: FormData): P
           ? "Diese Tour darfst du nicht verknüpfen."
           : "Der Besuch wurde nicht gefunden.",
     );
+  }
+  if (companions !== undefined && !(await setHutVisitCompanions(user.id, res.visit.id, companions))) {
+    return fail("Die Begleitung konnte nicht gespeichert werden.");
   }
   revalidateHut(parsed.input.hutRef);
   return ok(visitId ? "Besuch gespeichert." : "Besuch eingetragen.");

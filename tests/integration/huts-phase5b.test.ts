@@ -13,7 +13,6 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
     huts: typeof import("@/lib/db/repos/huts");
     tourHuts: typeof import("@/lib/db/repos/tour-huts");
     tours: typeof import("@/lib/db/repos/tours");
-    groups: typeof import("@/lib/db/repos/groups");
     catalog: typeof import("@/lib/huts");
     visits: typeof import("@/lib/hut-visits");
   };
@@ -23,8 +22,8 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
 
   const visit = (hutRef: string, o: Record<string, unknown> = {}) =>
     m.visits.normalizeVisit(m.visits.visitFormSchema.parse({ hutRef, kind: "overnight", date: "2026-07-10", winterraum: false, ...o }));
-  const mkTour = (owner: string, title: string, fields: Record<string, unknown>, huts?: import("@/lib/db/repos/tour-huts").TourHutWrite[], shareGroupIds?: string[]) =>
-    m.tours.saveTourWithRelations(owner, null, { fields: { title, status: "done", date: "2026-07-10", type: "mountain_hike", ...fields }, difficulties: [], peaks: [], huts, shareGroupIds });
+  const mkTour = (owner: string, title: string, fields: Record<string, unknown>, huts?: import("@/lib/db/repos/tour-huts").TourHutWrite[], userShares?: string[]) =>
+    m.tours.saveTourWithRelations(owner, null, { fields: { title, status: "done", date: "2026-07-10", type: "mountain_hike", ...fields }, difficulties: [], peaks: [], huts, userShares });
 
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB;
@@ -33,7 +32,7 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
     const postgres = (await import("postgres")).default;
     const client = postgres(TEST_DB!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(client), { migrationsFolder: "drizzle" });
-    await client.unsafe("truncate users, invites, groups, tours, routes, jobs, huts_custom, hut_overrides restart identity cascade");
+    await client.unsafe("truncate users, invites, tours, routes, jobs, huts_custom, hut_overrides restart identity cascade");
     await client.end();
     m = {
       schema: await import("@/lib/db/schema"),
@@ -41,7 +40,6 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
       huts: await import("@/lib/db/repos/huts"),
       tourHuts: await import("@/lib/db/repos/tour-huts"),
       tours: await import("@/lib/db/repos/tours"),
-      groups: await import("@/lib/db/repos/groups"),
       catalog: await import("@/lib/huts"),
       visits: await import("@/lib/hut-visits"),
     };
@@ -99,7 +97,7 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
   });
 
   describe("Besuche: Privatsphaere", () => {
-    let g1 = "";
+
     let own = "";
 
     it("legt Besuche an, lehnt unbekannte Huetten ab", async () => {
@@ -118,22 +116,20 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
     });
 
     it("Besuche sind strikt privat, auch an sichtbaren Touren", async () => {
-      g1 = (await m.groups.createGroup(u.b, "Gruppe")).id;
-      await m.groups.addMemberByEmail(u.b, g1, "a@test.local");
       const confirm = (ref: string): import("@/lib/db/repos/tour-huts").TourHutWrite => ({ hutRef: ref as never, kind: "overnight", date: null, nights: 1, createVisit: true });
 
       const priv = await mkTour(u.b, "Private Tour", { visibility: "private" }, [confirm(other)]);
-      const shared = await mkTour(u.b, "Gruppentour", { visibility: "groups" }, [confirm(other)], [g1]);
+      const shared = await mkTour(u.b, "Geteilte Tour", { visibility: "private" }, [confirm(other)], [u.a]);
       const everyone = await mkTour(u.b, "Offene Tour", { visibility: "all_users", date: "2026-07-11" }, [confirm(other)]);
       expect(priv && shared && everyone).toBeTruthy();
 
       const asB = await m.huts.listVisitsForHut(u.b, other);
-      expect(asB.map((v) => v.tourTitle).sort()).toEqual(["Gruppentour", "Offene Tour", "Private Tour"]);
-      // A sieht die Touren (Gruppe/alle), aber keinen Besuch von B
+      expect(asB.map((v) => v.tourTitle).sort()).toEqual(["Geteilte Tour", "Offene Tour", "Private Tour"]);
+      // A sieht die Touren (geteilt/alle), aber keinen Besuch von B
       expect(await m.huts.listVisitsForHut(u.a, other)).toEqual([]);
       expect(await m.huts.listVisitsForHut(u.c, other)).toEqual([]);
       expect(await m.huts.listVisitsForHut(u.a, studl)).toEqual([]);
-      expect((await m.tours.listVisibleTours(u.a)).map((t) => t.title)).toEqual(expect.arrayContaining(["Gruppentour", "Offene Tour"]));
+      expect((await m.tours.listVisibleTours(u.a)).map((t) => t.title)).toEqual(expect.arrayContaining(["Geteilte Tour", "Offene Tour"]));
       expect(await m.huts.listOwnVisits(u.a)).toEqual([]);
     });
 
@@ -313,7 +309,7 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
     it("Export enthaelt nur eigene Besuche, mit Namen, Gebirge und Tourtitel", async () => {
       const rowsB = await m.huts.listVisitsForExport(u.b);
       expect(rowsB.every((r) => r.visit.userId === u.b)).toBe(true);
-      expect(rowsB.map((r) => r.tourTitle).filter(Boolean).sort()).toEqual(["Gruppentour", "Offene Tour", "Private Tour"]);
+      expect(rowsB.map((r) => r.tourTitle).filter(Boolean).sort()).toEqual(["Geteilte Tour", "Offene Tour", "Private Tour"]);
       // Korrekturen im Export: nur die des Exportierenden (B hat keine Namens-/Hoehenkorrektur)
       expect(rowsB.find((r) => r.visit.hutRef === studl)).toMatchObject({ hutName: m.catalog.getCatalogHut(studl)!.name, ele: m.catalog.getCatalogHut(studl)!.ele });
       const rowsA = await m.huts.listVisitsForExport(u.a);

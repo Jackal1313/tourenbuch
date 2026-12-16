@@ -8,7 +8,7 @@
 import { isValidGrade } from "../difficulty";
 import type { ImportedTour, Importer } from "../types";
 import { TOUR_TYPES } from "../types";
-import { ImportError } from "./errors";
+import { ImportError, type ImportErrorCode } from "./errors";
 import { safeFetchFn } from "./http";
 import { isIsoDate } from "../dates";
 
@@ -39,6 +39,16 @@ export const IMPORTERS: readonly Importer[] = [
   // Rueckfall fuer jede URL: immer zuletzt
   opengraph,
 ];
+
+/** Kennung fuer die Parser-Ueberwachung: Site-Importer unter ihrer Id, alles andere als `other`. */
+export function importerSite(importerId: string | undefined): string {
+  return !importerId || importerId === "opengraph" ? "other" : importerId;
+}
+
+/** Unterstuetzte Seiten fuer die Anzeige (ohne den allgemeinen OpenGraph-Rueckfall). */
+export function supportedSites(importers: readonly Importer[] = IMPORTERS): { id: string; label: string }[] {
+  return importers.filter((i) => i.id !== "opengraph").map((i) => ({ id: i.id, label: i.label }));
+}
 
 export { ImportError } from "./errors";
 export type { ImportErrorCode } from "./errors";
@@ -76,6 +86,8 @@ export interface ImportResult {
   tour: ImportedTour;
   /** Hinweise fuer den Nutzer, z. B. wenn auf den allgemeinen Importer zurueckgefallen wurde. */
   warnings: string[];
+  /** Gesetzt, wenn ein zustaendiger Site-Importer scheiterte und auf OpenGraph zurueckgefallen wurde. */
+  fallbackFrom?: { importerId: string; code: ImportErrorCode };
 }
 
 /** Entfernt Unbrauchbares (ungueltige Grade, Datumswerte, negative Zahlen), damit das Formular nie davon abstuerzt. */
@@ -134,6 +146,7 @@ export async function importFromUrl(rawUrl: string | URL, opts: ImportOptions = 
     }
   };
   let used = importer;
+  let fallbackFrom: ImportResult["fallbackFrom"];
   let tour: ImportedTour;
   try {
     tour = await run(importer);
@@ -142,10 +155,11 @@ export async function importFromUrl(rawUrl: string | URL, opts: ImportOptions = 
     if (e instanceof ImportError && (e.code === "parse_failed" || e.code === "unsupported") && fallback && fallback !== importer) {
       warnings.push(`${importer.label}: ${e.message} Es wurden nur die allgemeinen Seitendaten übernommen.`);
       used = fallback;
+      fallbackFrom = { importerId: importer.id, code: e.code };
       tour = await run(fallback);
     } else {
       throw e;
     }
   }
-  return { importerId: used.id, importerLabel: used.label, tour: sanitizeImportedTour(tour, url.href), warnings };
+  return { importerId: used.id, importerLabel: used.label, tour: sanitizeImportedTour(tour, url.href), warnings, ...(fallbackFrom ? { fallbackFrom } : {}) };
 }

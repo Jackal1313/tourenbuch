@@ -14,6 +14,7 @@ import { buildIndex, nearTrack, type TrackPoint } from "../../osm-geo";
 import type { CustomHutType, HutRef } from "../../types";
 import { isHutRef } from "../../types";
 import { db } from "../index";
+import { listHutVisitCompanions } from "./companions";
 import { hutOverrides, hutsCustom, hutVisits, tours } from "../schema";
 
 export type CustomHutRow = typeof hutsCustom.$inferSelect;
@@ -394,6 +395,8 @@ export interface HutVisitExportRow {
   range: string | null;
   ele: number | null;
   tourTitle: string | null;
+  /** Begleitung am Besuch (App-Nutzer ohne E-Mail, Freitext-Namen). */
+  companions: string[];
 }
 
 /** Eigene Besuche mit Huettendaten und Tourtitel fuer den CSV-Export. */
@@ -407,7 +410,11 @@ export async function listVisitsForExport(userId: string): Promise<HutVisitExpor
     .orderBy(sql`${hutVisits.date} desc nulls last`, desc(hutVisits.createdAt))
     .limit(10_000);
   const refs = [...new Set(rows.map((r) => r.visit.hutRef))];
-  const [names, overrides, customs] = await Promise.all([
+  const [companionsBy, names, overrides, customs] = await Promise.all([
+    listHutVisitCompanions(
+      userId,
+      rows.map((r) => r.visit.id),
+    ),
     resolveHutNames(userId, refs),
     loadOverrides(userId, refs),
     db.select().from(hutsCustom).where(inArray(hutsCustom.id, refs.filter((r) => r.startsWith("custom:")).map((r) => r.slice(7)).filter(isUuid))),
@@ -427,6 +434,7 @@ export async function listVisitsForExport(userId: string): Promise<HutVisitExpor
       range: typeof range === "string" ? range : (base.range ?? null),
       ele: typeof ele === "number" ? ele : (base.ele ?? null),
       tourTitle: r.tourTitle,
+      companions: (companionsBy.get(r.visit.id) ?? []).map((c) => c.name),
     };
   });
 }

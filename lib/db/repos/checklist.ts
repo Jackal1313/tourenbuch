@@ -1,13 +1,13 @@
 /**
- * Packliste einer Tour. Lesen: jeder, der die Tour sehen darf. Aendern: Besitzer und Teilnehmer,
- * die nicht abgesagt haben (`canEditChecklist`).
+ * Packliste einer Tour. Lesen: jeder, der die Tour sehen darf. Aendern: nur der Besitzer
+ * (`canEditChecklist`).
  */
 import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { canEditChecklist, tourReadableBy } from "../../authz";
 import { missingTemplateItems } from "../../checklist-templates";
 import { db } from "../index";
-import { tourChecklistItems, tourParticipants, tours } from "../schema";
+import { tourChecklistItems, tours } from "../schema";
 
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -32,11 +32,7 @@ export async function canUserEditChecklist(userId: string, tourId: string): Prom
   if (!isUuid(tourId)) return { allowed: false, type: null };
   const [tour] = await db.select({ ownerId: tours.ownerId, type: tours.type }).from(tours).where(eq(tours.id, tourId)).limit(1);
   if (!tour) return { allowed: false, type: null };
-  const participants = await db
-    .select({ userId: tourParticipants.userId, status: tourParticipants.status })
-    .from(tourParticipants)
-    .where(eq(tourParticipants.tourId, tourId));
-  return { allowed: canEditChecklist(userId, { ownerId: tour.ownerId, participants }), type: tour.type };
+  return { allowed: canEditChecklist(userId, { ownerId: tour.ownerId }), type: tour.type };
 }
 
 type Tx = Pick<typeof db, "select" | "insert" | "execute">;
