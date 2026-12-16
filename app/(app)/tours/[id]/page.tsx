@@ -23,7 +23,7 @@ import { listTourCompanions } from "@/lib/db/repos/companions";
 import { listListsForTour, listOwnListsForTour } from "@/lib/db/repos/lists";
 import { listTourPhotos } from "@/lib/db/repos/photos";
 import { getInboxForTour } from "@/lib/db/repos/strava";
-import { getHutSuggestions, listTourHuts } from "@/lib/db/repos/tour-huts";
+import { countOwnTourHutVisits, getHutSuggestions, listTourHuts } from "@/lib/db/repos/tour-huts";
 import { getTourDetail } from "@/lib/db/repos/tours";
 import { getWeather } from "@/lib/db/repos/weather";
 import { SCALES } from "@/lib/difficulty";
@@ -157,7 +157,7 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
                   <PencilIcon aria-hidden /> Bearbeiten
                 </Link>
               </Button>
-              <DeleteTourButton tourId={tour.id} title={tour.title} />
+              <DeleteTourButton tourId={tour.id} title={tour.title} hutVisitCount={await countOwnTourHutVisits(user.id, tour.id)} />
             </>
           )}
         </div>

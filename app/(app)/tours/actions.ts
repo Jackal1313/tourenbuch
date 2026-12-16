@@ -176,7 +176,7 @@ export async function deleteTourAction(formData: FormData): Promise<void> {
   const tour = await getTourForEdit(user.id, id);
   if (!tour) redirect("/tours");
   const photoKeys = await listPhotoBlobKeys(tour.id);
-  const ok = await deleteTour(user.id, tour.id);
+  const ok = await deleteTour(user.id, tour.id, { deleteHutVisits: formData.get("deleteHutVisits") === "on" });
   if (ok) {
     const store = getBlobStore();
     for (const key of [...(tour.gpxKey ? [tour.gpxKey] : []), ...photoKeys]) await store.delete(key).catch(() => {});

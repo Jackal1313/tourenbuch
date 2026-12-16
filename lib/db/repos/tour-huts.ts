@@ -4,7 +4,7 @@
  * `syncTourHuts` laeuft innerhalb der Transaktion von `saveTourWithRelations`.
  */
 import "server-only";
-import { and, asc, desc, eq, isNull, notExists } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, notExists } from "drizzle-orm";
 import { tourOwnedBy, tourReadableBy } from "../../authz";
 import { isIsoDate } from "../../dates";
 import { hutSuggestionMode, type HutSuggestionMode } from "../../hut-suggestions";
@@ -414,4 +414,14 @@ export async function listToursWithOpenHuts(userId: string): Promise<OpenHutTour
     t.huts.push({ ref: r.hutRef, name, ele: getCatalogHut(r.hutRef)?.ele ?? null, kind: "stop" });
   }
   return [...byTour.values()].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+}
+
+/** Anzahl eigener Huettenbesuche, die an der Tour haengen (fuer die Loeschen-Rueckfrage). */
+export async function countOwnTourHutVisits(userId: string, tourId: string): Promise<number> {
+  if (!UUID_RE.test(tourId)) return 0;
+  const [r] = await db
+    .select({ n: count() })
+    .from(hutVisits)
+    .where(and(eq(hutVisits.tourId, tourId), eq(hutVisits.userId, userId)));
+  return r?.n ?? 0;
 }

@@ -144,4 +144,21 @@ describe.skipIf(!TEST_DB)("Huetten ohne Besuch, Uebersicht (Integration)", () =>
     const ids = (await m.th.listToursWithOpenHuts(u.a)).map((x) => x.id);
     expect(ids.indexOf(recent)).toBeLessThan(ids.indexOf(old));
   });
+
+  it("Tour loeschen: Besuche bleiben (Standard) oder werden auf Wunsch mitgeloescht, nur die eigenen", async () => {
+    const keep = await mkTour(u.a, {}, [w(hut1, "stop", true)]);
+    expect(await m.th.countOwnTourHutVisits(u.a, keep)).toBe(1);
+    expect(await m.th.countOwnTourHutVisits(u.b, keep)).toBe(0);
+    expect(await m.tours.deleteTour(u.a, keep)).toBe(true);
+    const left = (await m.huts.listOwnVisits(u.a)).filter((v) => v.tourId === null && v.hutRef === hut1);
+    expect(left.length).toBeGreaterThan(0);
+
+    const before = (await m.huts.listOwnVisits(u.a)).length;
+    const drop = await mkTour(u.a, {}, [w(hut1, "stop", true), w(hut2, "overnight", true)]);
+    expect((await m.huts.listOwnVisits(u.a)).length).toBe(before + 2);
+    expect(await m.tours.deleteTour(u.b, drop, { deleteHutVisits: true })).toBe(false); // Fremde: nichts passiert
+    expect((await m.huts.listOwnVisits(u.a)).length).toBe(before + 2);
+    expect(await m.tours.deleteTour(u.a, drop, { deleteHutVisits: true })).toBe(true);
+    expect((await m.huts.listOwnVisits(u.a)).length).toBe(before);
+  });
 });

@@ -12,6 +12,7 @@ import { gradesFrom, type TourFilters } from "../../tour-filters";
 import type { DifficultyScale, LngLat, PeakRouteRole } from "../../types";
 import { db } from "../index";
 import {
+  hutVisits,
   listUserShares,
   tourCompanions,
   tourDifficulties,
@@ -356,14 +357,24 @@ export async function updateTour(
   return row ?? null;
 }
 
-/** Tour loeschen; nur Besitzer. */
-export async function deleteTour(userId: string, tourId: string): Promise<boolean> {
+/**
+ * Tour loeschen; nur Besitzer. Eigene Huettenbesuche der Tour bleiben standardmaessig im Huettenbuch
+ * (nur von der Tour geloest); mit `deleteHutVisits` werden sie in derselben Transaktion mitgeloescht.
+ */
+export async function deleteTour(userId: string, tourId: string, opts: { deleteHutVisits?: boolean } = {}): Promise<boolean> {
   if (!isUuid(tourId)) return false;
-  const rows = await db
-    .delete(tours)
-    .where(and(eq(tours.id, tourId), tourOwnedBy(userId)))
-    .returning({ id: tours.id });
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    const [own] = await tx
+      .select({ id: tours.id })
+      .from(tours)
+      .where(and(eq(tours.id, tourId), tourOwnedBy(userId)))
+      .for("update")
+      .limit(1);
+    if (!own) return false;
+    if (opts.deleteHutVisits) await tx.delete(hutVisits).where(and(eq(hutVisits.tourId, tourId), eq(hutVisits.userId, userId)));
+    await tx.delete(tours).where(eq(tours.id, tourId));
+    return true;
+  });
 }
 
 // ---------------------------------------------------------------------------
