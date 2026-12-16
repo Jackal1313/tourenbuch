@@ -11,6 +11,8 @@ async function probe(): Promise<"ok" | "maintenance" | "offline"> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
   try {
     const res = await fetch("/api/health", { cache: "no-store" });
+    // Body lesen: sonst bleibt die Anfrage fuer den Browser "offen" (blockiert z. B. Playwright-networkidle)
+    await res.text().catch(() => {});
     return res.ok ? "ok" : "maintenance";
   } catch {
     // Server nicht erreichbar, obwohl der Browser online ist: ebenfalls Wartung/Ausfall

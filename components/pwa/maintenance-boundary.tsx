@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Component, useCallback, useEffect, useState, type ReactNode } from "react";
 import { RefreshCwIcon, WrenchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -9,6 +9,7 @@ const RETRY_MS = 15_000;
 async function dbOk(): Promise<boolean> {
   try {
     const res = await fetch("/api/health", { cache: "no-store" });
+    await res.text().catch(() => {});
     return res.ok;
   } catch {
     return false;
@@ -16,11 +17,11 @@ async function dbOk(): Promise<boolean> {
 }
 
 /**
- * Fehlerseite fuer alle Seiten. Fehlermeldungen von Server-Komponenten sind im Browser entfernt;
- * deshalb fragt die Seite `/api/health` ab: antwortet die DB nicht, ist es ein Wartungsfall (kein
- * Abmelden!), und die Seite laedt sich neu, sobald alles wieder laeuft.
+ * Fehleransicht fuer die Seiten-Bereiche. Fehlermeldungen von Server-Komponenten sind im Browser
+ * entfernt; deshalb fragt die Ansicht `/api/health` ab: antwortet die DB nicht, ist es ein Wartungsfall
+ * (kein Abmelden!), und die Seite laedt sich neu, sobald alles wieder laeuft.
  */
-export default function ErrorPage({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+function ErrorView({ reset }: { reset: () => void }) {
   const [state, setState] = useState<"checking" | "maintenance" | "error">("checking");
 
   const check = useCallback(async () => {
@@ -71,4 +72,20 @@ export default function ErrorPage({ reset }: { error: Error & { digest?: string 
       </Button>
     </main>
   );
+}
+
+/**
+ * Eigene Fehlergrenze statt `app/error.tsx` (die als Wurzel-Grenze auch die oeffentlichen
+ * Freigabe-Seiten `/s/*` umschliessen wuerde). Faengt u. a. `ServiceUnavailableError` aus den
+ * Layouts/Seiten der Bereiche ab, in denen sie eingesetzt wird.
+ */
+export class MaintenanceBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed) return <ErrorView reset={() => this.setState({ failed: false })} />;
+    return this.props.children;
+  }
 }
