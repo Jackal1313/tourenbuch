@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowDownIcon, ArrowUpIcon, ClockIcon, DownloadIcon, HouseIcon, ListIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ClockIcon, DownloadIcon, ExternalLinkIcon,HouseIcon, ListIcon, MountainIcon, PencilIcon, RulerIcon, StarIcon, TrendingUpIcon, TriangleAlertIcon } from "lucide-react";
 import { AddToListPopover } from "@/components/lists/add-to-list-popover";
 import { SecretLinkSection } from "@/components/share/secret-link-section";
 import { ShareDialog } from "@/components/share/share-dialog";
@@ -38,6 +38,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const user = await requireUser();
   const detail = await getTourDetail(user.id, (await params).id);
   return { title: detail?.tour.title ?? "Tour" };
+}
+
+function sourceHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "Original";
+  }
 }
 
 function Figure({ icon: Icon, label, value }: { icon: typeof RulerIcon; label: string; value: string }) {
@@ -140,6 +148,13 @@ export default async function TourDetailPage({ params }: { params: Promise<{ id:
             <Button asChild variant="outline">
               <a href={`/api/tours/${tour.id}/gpx`} download>
                 <DownloadIcon aria-hidden /> GPX herunterladen
+              </a>
+            </Button>
+          )}
+          {tour.sourceUrl && /^https?:\/\//i.test(tour.sourceUrl) && (
+            <Button asChild variant="outline">
+              <a href={tour.sourceUrl} target="_blank" rel="noreferrer noopener">
+                <ExternalLinkIcon aria-hidden /> Quelle: {sourceHost(tour.sourceUrl)}
               </a>
             </Button>
           )}
