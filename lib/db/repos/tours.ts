@@ -553,7 +553,7 @@ export async function listToursForMap(userId: string, filters: TourFilters = {})
       ownerId: tours.ownerId,
       track: tours.track,
       startPoint: tours.startPoint,
-      ownerName: sql<string>`coalesce(${users.displayName}, ${users.name}, split_part(${users.email}, '@', 1))`,
+      ownerName: publicUserNameSql,
     })
     .from(tours)
     .innerJoin(users, eq(users.id, tours.ownerId))

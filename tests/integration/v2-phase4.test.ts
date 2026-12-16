@@ -147,6 +147,21 @@ describe.skipIf(!TEST_DB)("Phase 4: Begleitung, Teilen, Listen (Integration)", (
       expect(await m.tours.getTourForEdit(u.bea, t.id)).toBeNull();
     });
 
+    it("saveShareState: Sichtbarkeit + Nutzer atomar, unbekannte/ungueltige IDs ignoriert, Fremde ohne Wirkung", async () => {
+      const t = await mk(u.owner, "Atomar");
+      const target = { kind: "tour", id: t.id } as const;
+      expect(await m.shares.saveShareState(u.bea, target, "all_users", [u.carl])).toBe(false);
+      expect(await m.shares.getShareState(u.owner, target)).toMatchObject({ visibility: "private", users: [] });
+      expect(await m.shares.saveShareState(u.owner, target, "all_users", [u.carl, u.owner, "unbekannt", "x".repeat(500), ""])).toBe(true);
+      const s = await m.shares.getShareState(u.owner, target);
+      expect(s).toMatchObject({ visibility: "all_users" });
+      expect(s!.users.map((x) => x.name)).toEqual(["Carl"]);
+      const list = (await m.lists.createList(u.owner, { name: "Atomliste" }))!;
+      expect(await m.shares.saveShareState(u.owner, { kind: "list", id: list.id }, "private", [u.bea])).toBe(true);
+      expect(await m.shares.getShareState(u.owner, { kind: "list", id: list.id })).toMatchObject({ visibility: "private", users: [{ name: "Bea Berger" }] });
+      expect(await m.shares.saveShareState(u.owner, { kind: "list", id: "kein-uuid" }, "private", [])).toBe(false);
+    });
+
     it("Liste: Zustand und Freigabe", async () => {
       const list = (await m.lists.createList(u.owner, { name: "Teilliste" }))!;
       const target = { kind: "list", id: list.id } as const;

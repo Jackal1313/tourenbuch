@@ -12,6 +12,10 @@ import { listUserShares, tourLists, tours, tourUserShares, users } from "../sche
 import { publicUserNameSql } from "./users";
 
 type Tx = Pick<typeof db, "select" | "insert" | "delete">;
+type TxFull = Pick<typeof db, "select" | "insert" | "delete" | "update">;
+
+/** Laenge einer Nutzer-ID, ab der sie sicher ungueltig ist. */
+export const MAX_USER_ID_LENGTH = 100;
 
 export const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -36,7 +40,7 @@ export async function listShareCandidates(userId: string): Promise<PublicUser[]>
 
 /** Gewuenschte Nutzer-IDs auf existierende andere Nutzer reduzieren (ohne Besitzer, ohne Duplikate). */
 export async function filterExistingUserIds(tx: Pick<typeof db, "select">, ownerId: string, userIds: readonly string[]): Promise<string[]> {
-  const wanted = [...new Set(userIds.filter((u) => typeof u === "string" && u && u !== ownerId))].slice(0, 200);
+  const wanted = [...new Set(userIds.filter((u) => typeof u === "string" && u.length > 0 && u.length <= MAX_USER_ID_LENGTH && u !== ownerId))].slice(0, 200);
   if (!wanted.length) return [];
   const rows = await tx.select({ id: users.id }).from(users).where(inArray(users.id, wanted));
   const known = new Set(rows.map((r) => r.id));
@@ -63,17 +67,21 @@ export async function replaceTourUserSharesTx(tx: Tx, ownerId: string, tourId: s
   if (ids.length) await tx.insert(tourUserShares).values(ids.map((userId) => ({ tourId, userId, createdBy: ownerId })));
 }
 
+async function replaceUserSharesTx(tx: TxFull, ownerId: string, target: ShareTarget, userIds: readonly string[]): Promise<void> {
+  if (target.kind === "tour") {
+    await replaceTourUserSharesTx(tx, ownerId, target.id, userIds);
+    return;
+  }
+  const ids = await filterExistingUserIds(tx, ownerId, userIds);
+  await tx.delete(listUserShares).where(eq(listUserShares.listId, target.id));
+  if (ids.length) await tx.insert(listUserShares).values(ids.map((userId) => ({ listId: target.id, userId, createdBy: ownerId })));
+}
+
 /** Nutzer-Freigaben einer eigenen Tour/Liste vollstaendig ersetzen. false = nicht gefunden/nicht Besitzer. */
 export async function setUserShares(ownerId: string, target: ShareTarget, userIds: readonly string[]): Promise<boolean> {
   return db.transaction(async (tx) => {
     if (!(await ownsTarget(tx, ownerId, target))) return false;
-    if (target.kind === "tour") {
-      await replaceTourUserSharesTx(tx, ownerId, target.id, userIds);
-    } else {
-      const ids = await filterExistingUserIds(tx, ownerId, userIds);
-      await tx.delete(listUserShares).where(eq(listUserShares.listId, target.id));
-      if (ids.length) await tx.insert(listUserShares).values(ids.map((userId) => ({ listId: target.id, userId, createdBy: ownerId })));
-    }
+    await replaceUserSharesTx(tx, ownerId, target, userIds);
     return true;
   });
 }
@@ -97,23 +105,39 @@ export async function getUserShares(ownerId: string, target: ShareTarget): Promi
     .orderBy(asc(publicUserNameSql));
 }
 
-/** Sichtbarkeit einer eigenen Tour/Liste setzen (`private` | `all_users`). */
-export async function setVisibility(ownerId: string, target: ShareTarget, visibility: TourVisibility): Promise<boolean> {
+async function setVisibilityTx(tx: TxFull, ownerId: string, target: ShareTarget, visibility: TourVisibility): Promise<boolean> {
   if (!isUuid(target.id)) return false;
   if (target.kind === "tour") {
-    const rows = await db
+    const rows = await tx
       .update(tours)
       .set({ visibility })
       .where(and(eq(tours.id, target.id), tourOwnedBy(ownerId)))
       .returning({ id: tours.id });
     return rows.length > 0;
   }
-  const rows = await db
+  const rows = await tx
     .update(tourLists)
     .set({ visibility })
     .where(and(eq(tourLists.id, target.id), listOwnedBy(ownerId)))
     .returning({ id: tourLists.id });
   return rows.length > 0;
+}
+
+/** Sichtbarkeit einer eigenen Tour/Liste setzen (`private` | `all_users`). */
+export async function setVisibility(ownerId: string, target: ShareTarget, visibility: TourVisibility): Promise<boolean> {
+  return setVisibilityTx(db, ownerId, target, visibility);
+}
+
+/**
+ * Sichtbarkeit UND Nutzer-Freigaben in EINER Transaktion speichern (alles oder nichts).
+ * false = nicht gefunden/nicht Besitzer (dann wurde nichts geaendert). Unbekannte Nutzer-IDs werden ignoriert.
+ */
+export async function saveShareState(ownerId: string, target: ShareTarget, visibility: TourVisibility, userIds: readonly string[]): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (!(await setVisibilityTx(tx, ownerId, target, visibility))) return false;
+    await replaceUserSharesTx(tx, ownerId, target, userIds);
+    return true;
+  });
 }
 
 export interface ShareState {

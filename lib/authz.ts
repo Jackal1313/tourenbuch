@@ -11,7 +11,8 @@
  *   2. visibility = 'all_users'      -> jeder angemeldete Nutzer
  *   3. `tour_user_shares`            -> einzeln freigegebene Nutzer
  *   4. `tour_companions.user_id`     -> App-Nutzer, die als Begleitung eingetragen sind
- *   5. Tour steht in einer Liste (`tour_list_items`), die der Nutzer lesen darf (listReadableBy)
+ *   5. Tour steht in einer Liste (`tour_list_items`), die der Nutzer lesen darf (listReadableBy) UND die
+ *      dem Tour-Besitzer gehoert (tour_lists.owner_id = tours.owner_id)
  *   Admins haben KEINEN Sonderzugriff auf fremde Touren (Privatsphaere).
  *
  * Touren bearbeiten, loeschen, teilen (Nutzer, Sichtbarkeit, Links), als gemacht eintragen,
@@ -100,7 +101,8 @@ export function canReadTour(userId: MaybeUser, tour: TourAccessInfo): boolean {
   if (tour.visibility === "all_users") return true;
   if (tour.sharedUserIds.includes(userId)) return true;
   if (tour.companionUserIds.includes(userId)) return true;
-  return tour.lists.some((l) => canReadList(userId, l));
+  // Nur Listen des Tour-Besitzers zaehlen (fremde Tour manuell in eine Liste eingefuegt gibt keinen Zugriff)
+  return tour.lists.some((l) => l.ownerId === tour.ownerId && canReadList(userId, l));
 }
 
 export function canEditTour(userId: MaybeUser, tour: { ownerId: string }): boolean {
@@ -178,7 +180,9 @@ export function tourReadableBy(userId: string): SQL {
     or exists (
       select 1 from ${tourListItems}
       join ${tourLists} on ${tourLists.id} = ${tourListItems.listId}
-      where ${tourListItems.tourId} = ${tours.id} and ${listReadableBy(userId)}
+      where ${tourListItems.tourId} = ${tours.id}
+        and ${tourLists.ownerId} = ${tours.ownerId}
+        and ${listReadableBy(userId)}
     )
   )`;
 }

@@ -62,6 +62,13 @@ describe("canReadTour", () => {
     expect(canReadTour(C, tour({ lists: [list()] }))).toBe(false);
   });
 
+  it("Liste eines ANDEREN Besitzers gibt keinen Zugriff (Tour manuell eingefuegt)", () => {
+    expect(canReadTour(A, tour({ lists: [list({ ownerId: C, sharedUserIds: [A] })] }))).toBe(false);
+    expect(canReadTour(A, tour({ lists: [list({ ownerId: C, visibility: "all_users" })] }))).toBe(false);
+    // eine passende Liste des Tour-Besitzers daneben reicht
+    expect(canReadTour(A, tour({ lists: [list({ ownerId: C, sharedUserIds: [A] }), list({ sharedUserIds: [A] })] }))).toBe(true);
+  });
+
   it("all_users: jeder angemeldete Nutzer", () => {
     expect(canReadTour(C, tour({ visibility: "all_users" }))).toBe(true);
   });

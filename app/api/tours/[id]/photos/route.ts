@@ -9,7 +9,7 @@ import { addTourPhoto, countTourPhotos } from "@/lib/db/repos/photos";
 import { getTourForUser } from "@/lib/db/repos/tours";
 import { canManageTourPhotos } from "@/lib/authz";
 import { BodyTooLargeError, declaredTooLarge, readFormDataLimited } from "@/lib/http-body";
-import { MAX_UPLOAD_BODY_BYTES, normalizeCaption, photoExt, validatePhotoUpload } from "@/lib/photos";
+import { MAX_UPLOAD_BODY_BYTES, normalizeCaption, photoExt, sanitizePhotoBytes, validatePhotoUpload } from "@/lib/photos";
 import { getCurrentUser } from "@/lib/session";
 import { blobKey, getBlobStore } from "@/lib/storage";
 
@@ -38,12 +38,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (e instanceof BodyTooLargeError) return err(413, "Foto zu groß.");
     return err(400, "Ungültiger Upload.");
   }
-  const image = await bytesOf(form.get("image"));
-  if (!image) return err(400, "Keine Bilddatei.");
-  const thumb = await bytesOf(form.get("thumb"));
+  const rawImage = await bytesOf(form.get("image"));
+  if (!rawImage) return err(400, "Keine Bilddatei.");
+  const rawThumb = await bytesOf(form.get("thumb"));
 
-  const check = validatePhotoUpload({ image, thumb, existingCount: await countTourPhotos(tourId) });
+  const check = validatePhotoUpload({ image: rawImage, thumb: rawThumb, existingCount: await countTourPhotos(tourId) });
   if (!check.ok) return err(check.status, check.message);
+
+  // EXIF/GPS und andere Metadaten aus JPEGs entfernen (Standort darf nicht ueber Fotos abfliessen)
+  const image = sanitizePhotoBytes(rawImage, check.mime);
+  const thumb = rawThumb && check.thumbMime ? sanitizePhotoBytes(rawThumb, check.thumbMime) : rawThumb;
+  if (!image || (rawThumb && !thumb)) return err(400, "Ungültiges JPEG.");
 
   const num = (k: string) => {
     const n = Number(form.get(k));

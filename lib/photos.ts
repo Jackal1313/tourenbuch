@@ -26,6 +26,55 @@ export function detectImageType(bytes: Uint8Array): PhotoMime | null {
   return null;
 }
 
+/**
+ * Entfernt Metadaten-Segmente aus einem JPEG (EXIF/GPS in APP1, XMP, IPTC in APP13, weitere APPn ausser
+ * APP0/JFIF, APP2/ICC, APP14/Adobe, sowie Kommentare). Bilddaten (ab SOS) bleiben unveraendert.
+ * Gibt null zurueck, wenn die Segmentstruktur ungueltig ist.
+ */
+export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  const parts: Uint8Array[] = [bytes.subarray(0, 2)];
+  let i = 2;
+  while (i < bytes.length) {
+    if (bytes[i] !== 0xff) return null;
+    while (bytes[i + 1] === 0xff) i++; // Fuellbytes
+    const marker = bytes[i + 1];
+    if (marker === undefined) return null;
+    if (marker === 0xda) {
+      // Start of Scan: ab hier Bilddaten bis Dateiende unveraendert uebernehmen
+      parts.push(bytes.subarray(i));
+      break;
+    }
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      parts.push(bytes.subarray(i, i + 2)); // Marker ohne Laenge
+      i += 2;
+      continue;
+    }
+    if (marker === 0xd9) {
+      parts.push(bytes.subarray(i, i + 2)); // EOI
+      break;
+    }
+    if (i + 4 > bytes.length) return null;
+    const len = (bytes[i + 2]! << 8) | bytes[i + 3]!;
+    if (len < 2 || i + 2 + len > bytes.length) return null;
+    const isMeta = marker === 0xfe || marker === 0xe1 || (marker >= 0xe3 && marker <= 0xed) || marker === 0xef;
+    if (!isMeta) parts.push(bytes.subarray(i, i + 2 + len));
+    i += 2 + len;
+  }
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let off = 0;
+  for (const p of parts) {
+    out.set(p, off);
+    off += p.length;
+  }
+  return out;
+}
+
+/** Bytes fuer den Speicher: JPEG ohne Metadaten (null = ungueltiges JPEG), WebP unveraendert. */
+export function sanitizePhotoBytes(bytes: Uint8Array, mime: PhotoMime): Uint8Array | null {
+  return mime === "image/jpeg" ? stripJpegMetadata(bytes) : bytes;
+}
+
 export const photoExt = (mime: PhotoMime): "webp" | "jpg" => (mime === "image/webp" ? "webp" : "jpg");
 
 export type PhotoValidation =

@@ -30,9 +30,9 @@ describe("proxy: geheime Freigabe-Links", () => {
   });
 
   it("zaehlt je Client-IP; Fotos im eigenen Topf", async () => {
-    await proxy(req(`/s/${TOKEN}`, { headers: { "x-real-ip": "198.51.100.1" } }));
-    await proxy(req(`/api/s/${TOKEN}/photos/x`, { headers: { "x-real-ip": "198.51.100.2" } }));
-    await proxy(req(`/api/s/${TOKEN}/gpx`, { headers: { "x-real-ip": "198.51.100.3" } }));
+    await proxy(req(`/s/${TOKEN}`, { headers: { "x-forwarded-for": "198.51.100.1" } }));
+    await proxy(req(`/api/s/${TOKEN}/photos/x`, { headers: { "x-forwarded-for": "198.51.100.2" } }));
+    await proxy(req(`/api/s/${TOKEN}/gpx`, { headers: { "x-forwarded-for": "198.51.100.3" } }));
     expect(check.mock.calls).toEqual([
       ["198.51.100.1", "page"],
       ["198.51.100.2", "photo"],

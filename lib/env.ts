@@ -25,6 +25,8 @@ const schema = z.object({
   AUTH_URL: z.string().url().optional(),
   /** `cf-connecting-ip` als Client-IP vertrauen (nur hinter Cloudflare, siehe `lib/client-ip.ts`). */
   TRUST_CF_IP: boolish,
+  /** `x-real-ip` als Client-IP vertrauen (eigener Reverse Proxy, der den Header setzt; siehe `lib/client-ip.ts`). */
+  TRUST_PROXY_IP: boolish,
 }).superRefine((v, ctx) => {
   if (v.AUTH_URL && new URL(v.AUTH_URL).origin !== new URL(v.APP_URL).origin) {
     ctx.addIssue({ code: "custom", path: ["AUTH_URL"], message: "muss denselben Origin wie APP_URL haben (oder leer bleiben)" });

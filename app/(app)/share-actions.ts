@@ -6,7 +6,7 @@ import { fail, ok, type ActionState } from "@/lib/action-state";
 import { berlinDate, addDays, berlinLocalToDate, isIsoDate } from "@/lib/dates";
 import { appUrl } from "@/lib/env";
 import { createLink, listLinksForTarget, revokeLink, type ShareLinkView } from "@/lib/db/repos/share-links";
-import { getShareState, setUserShares, setVisibility, type ShareState, type ShareTarget } from "@/lib/db/repos/shares";
+import { MAX_USER_ID_LENGTH, getShareState, saveShareState, type ShareState, type ShareTarget } from "@/lib/db/repos/shares";
 import { requireUser } from "@/lib/session";
 import { TOUR_VISIBILITIES } from "@/lib/types";
 
@@ -30,7 +30,7 @@ export async function getShareStateAction(target: unknown): Promise<{ ok: true; 
 const saveSchema = z.object({
   target: targetSchema,
   visibility: z.enum(TOUR_VISIBILITIES),
-  userIds: z.array(z.string().min(1).max(100)).max(200),
+  userIds: z.array(z.string().trim().min(1).max(MAX_USER_ID_LENGTH)).max(200),
 });
 
 /** Sichtbarkeit und einzelne Nutzer einer eigenen Tour/Liste speichern (lesender Zugriff). */
@@ -39,9 +39,8 @@ export async function saveShareAction(input: unknown): Promise<ActionState> {
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) return fail("Ungültige Anfrage.");
   const { target, visibility, userIds } = parsed.data;
-  const visOk = await setVisibility(user.id, target, visibility);
-  const usersOk = visOk && (await setUserShares(user.id, target, userIds));
-  if (!visOk || !usersOk) return fail("Nicht gefunden oder du darfst das nicht teilen.");
+  // Sichtbarkeit und Nutzer in einer Transaktion; unbekannte Nutzer-IDs werden im Repo ignoriert
+  if (!(await saveShareState(user.id, target, visibility, userIds))) return fail("Nicht gefunden oder du darfst das nicht teilen.");
   revalidateTarget(target);
   return ok("Freigabe gespeichert.");
 }

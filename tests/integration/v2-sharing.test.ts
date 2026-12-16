@@ -117,6 +117,26 @@ describe.skipIf(!TEST_DB)("Teilen, Listen, Begleitung (Integration)", () => {
       }
     });
 
+    it("fremde Tour manuell in eine geteilte Liste eingefuegt: nicht lesbar", async () => {
+      const foreign = (await mk(u.stranger, "Fremde Tour")).id;
+      await m.db.db.insert(m.schema.tourListItems).values({ listId, tourId: foreign, sortOrder: 99 });
+      expect(await canSee(u.lister, foreign)).toBe(false);
+      expect(m.authz.canReadTour(u.lister, (await m.tours.getTourAccessInfo(foreign))!)).toBe(false);
+      expect(await canSee(u.stranger, foreign)).toBe(true);
+      expect(await canSee(u.lister, t.listed)).toBe(true);
+      expect(await m.tours.deleteTour(u.stranger, foreign)).toBe(true);
+    });
+
+    it("Karte: Besitzername ohne E-Mail-Anteil (Nutzer ohne Namen -> 'Ohne Namen')", async () => {
+      const foreign = await mk(u.stranger, "Karte fremd", { visibility: "all_users" });
+      const rows = await m.tours.listToursForMap(u.owner, {});
+      const row = rows.find((r) => r.title === "Karte fremd");
+      expect(row).toBeDefined();
+      expect(row!.ownerName).toBe("Ohne Namen");
+      expect(JSON.stringify(rows)).not.toContain("stranger");
+      expect(await m.tours.deleteTour(u.stranger, foreign.id)).toBe(true);
+    });
+
     it("bearbeiten/loeschen nur Besitzer, auch fuer Leser mit Zugriff", async () => {
       for (const reader of [u.shared, u.comp, u.lister, u.stranger]) {
         const res = await m.tours.getTourForUser(reader, t.everyone);

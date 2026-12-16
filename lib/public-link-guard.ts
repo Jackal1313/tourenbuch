@@ -5,9 +5,12 @@
  * - Fehlgeschlagene Tokens (unbekannt, abgelaufen, widerrufen, kaputt): 20 pro Stunde. Wer das Limit
  *   erreicht hat, bekommt bis zum Ende des Fensters 429, auch mit gueltigem Token.
  * Die Pruefung laeuft im Proxy (`proxy.ts`, einzige Stelle, die fuer Seiten einen 429-Status setzen
- * kann); das Zaehlen der Fehlversuche in den Seiten/Routen (`recordFailedToken`).
+ * kann); bei unbekannter IP ("unknown") entfaellt der Fehlversuch-Lockout. Das Zaehlen der Fehlversuche in den Seiten/Routen (`recordFailedToken`).
  */
 import { hit, underLimit, type RateLimitRule } from "./rate-limit";
+
+/** Platzhalter von `pickClientIp`, wenn keine vertrauenswuerdige IP ermittelbar ist. */
+const UNKNOWN_IP = "unknown";
 
 export const PUBLIC_PAGE_LIMIT = 60;
 export const PUBLIC_PAGE_WINDOW_SEC = 60;
@@ -21,7 +24,8 @@ const failRule = (ip: string): RateLimitRule => ({ key: `s:fail:${ip}`, limit: P
 
 /** Zaehlt einen Aufruf. `retryAfterSec` bei Ueberschreitung (vereinfacht: ganzes Fenster). */
 export async function checkPublicRequest(ip: string, kind: "page" | "photo"): Promise<{ ok: true } | { ok: false; retryAfterSec: number }> {
-  if (!(await underLimit(failRule(ip)))) return { ok: false, retryAfterSec: PUBLIC_FAIL_WINDOW_SEC };
+  // Unbekannte IP: Fehlversuch-Lockout ueberspringen (wuerde sonst alle Nutzer gemeinsam sperren); 60/min gilt weiter
+  if (ip !== UNKNOWN_IP && !(await underLimit(failRule(ip)))) return { ok: false, retryAfterSec: PUBLIC_FAIL_WINDOW_SEC };
   const rule = kind === "photo" ? photoRule(ip) : pageRule(ip);
   if (!(await hit(rule))) return { ok: false, retryAfterSec: rule.windowSec };
   return { ok: true };
@@ -29,5 +33,6 @@ export async function checkPublicRequest(ip: string, kind: "page" | "photo"): Pr
 
 /** Fehlversuch (ungueltiger Token) zaehlen. */
 export async function recordFailedToken(ip: string): Promise<void> {
+  if (ip === UNKNOWN_IP) return;
   await hit(failRule(ip));
 }

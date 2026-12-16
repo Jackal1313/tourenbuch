@@ -42,11 +42,20 @@ describe("Client-IP je Deployment", () => {
 
   it("cf-connecting-ip nur mit TRUST_CF_IP", () => {
     expect(pickClientIp(hdrs(spoof), { TRUST_CF_IP: "1" })).toBe("6.6.6.6");
-    expect(pickClientIp(hdrs(spoof), {})).toBe("1.1.1.1");
+    expect(pickClientIp(hdrs(spoof), {})).not.toBe("6.6.6.6");
   });
 
-  it("ohne x-real-ip: letzter x-forwarded-for-Eintrag", () => {
+  it("x-real-ip nur mit VERCEL oder TRUST_PROXY_IP", () => {
+    expect(pickClientIp(hdrs(spoof), { TRUST_PROXY_IP: "1" })).toBe("1.1.1.1");
+    expect(pickClientIp(hdrs(spoof), { TRUST_PROXY_IP: "true" })).toBe("1.1.1.1");
+    expect(pickClientIp(hdrs(spoof), {})).toBe("2.2.2.2");
+    expect(pickClientIp(hdrs({ "x-real-ip": "1.1.1.1" }), {})).toBe("unknown");
+    expect(pickClientIp(hdrs({ "x-real-ip": "1.1.1.1" }), { TRUST_CF_IP: "1" })).toBe("unknown");
+  });
+
+  it("letzter x-forwarded-for-Eintrag bzw. unknown", () => {
     expect(pickClientIp(hdrs({ "x-forwarded-for": "6.6.6.7, 2.2.2.2" }), {})).toBe("2.2.2.2");
+    expect(pickClientIp(hdrs({ "x-forwarded-for": "6.6.6.7, 2.2.2.2" }), { TRUST_PROXY_IP: "1" })).toBe("2.2.2.2");
     expect(pickClientIp(hdrs({}), {})).toBe("unknown");
   });
 });

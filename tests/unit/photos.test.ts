@@ -7,6 +7,8 @@ import {
   MAX_PHOTOS_PER_TOUR,
   MAX_THUMB_BYTES,
   normalizeCaption,
+  sanitizePhotoBytes,
+  stripJpegMetadata,
   validatePhotoUpload,
 } from "@/lib/photos";
 import { blobKey } from "@/lib/storage/keys";
@@ -86,5 +88,32 @@ describe("Foto-Upload-Pruefung", () => {
     for (const key of [blobKey.photo(id, `${id}.webp`), blobKey.photo(id, `${id}.thumb.jpg`)]) {
       expect(() => resolveBlobPath("/tmp/blobs", key)).not.toThrow();
     }
+  });
+});
+
+describe("stripJpegMetadata", () => {
+  const seg = (marker: number, payload: number[]) => [0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 0xff, ...payload];
+  const exif = seg(0xe1, [...Buffer.from("Exif\0\0GPSLAT")]);
+  const jfif = seg(0xe0, [...Buffer.from("JFIF\0\x01\x01\0\0\x01\0\x01\0\0")]);
+  const icc = seg(0xe2, [...Buffer.from("ICC_PROFILE\0")]);
+  const dqt = seg(0xdb, [0, 1, 2, 3]);
+  const scan = [0xff, 0xda, 0, 4, 1, 2, 0xff, 0x00, 7, 8, 0xff, 0xd9];
+  const jpeg = (...segs: number[][]) => new Uint8Array([0xff, 0xd8, ...segs.flat(), ...scan]);
+
+  it("entfernt APP1 (EXIF/XMP), APP13 und Kommentare, behaelt JFIF, ICC und Bilddaten", () => {
+    const input = jpeg(jfif, exif, seg(0xed, [1, 2, 3]), seg(0xfe, [65, 66]), icc, dqt);
+    const out = stripJpegMetadata(input)!;
+    expect([...out]).toEqual([...jpeg(jfif, icc, dqt)]);
+    expect(Buffer.from(out).includes("GPSLAT")).toBe(false);
+    expect(detectImageType(out)).toBe("image/jpeg");
+  });
+
+  it("ohne Metadaten unveraendert; kaputte Struktur -> null; WebP bleibt", () => {
+    const clean = jpeg(jfif, dqt);
+    expect([...stripJpegMetadata(clean)!]).toEqual([...clean]);
+    expect(stripJpegMetadata(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 1]))).toBeNull();
+    expect(stripJpegMetadata(new Uint8Array([1, 2, 3, 4]))).toBeNull();
+    const webp = new Uint8Array([...Buffer.from("RIFF"), 0, 0, 0, 0, ...Buffer.from("WEBP")]);
+    expect(sanitizePhotoBytes(webp, "image/webp")).toBe(webp);
   });
 });

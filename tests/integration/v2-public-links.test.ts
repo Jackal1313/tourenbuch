@@ -244,5 +244,12 @@ describe.skipIf(!TEST_DB)("Oeffentliche Links (Integration)", () => {
       expect(await m.guard.checkPublicRequest(ip, "page")).toEqual({ ok: false, retryAfterSec: m.guard.PUBLIC_FAIL_WINDOW_SEC });
       expect(await m.guard.checkPublicRequest(ip, "photo")).toEqual({ ok: false, retryAfterSec: m.guard.PUBLIC_FAIL_WINDOW_SEC });
     });
+
+    it("unbekannte IP: kein Fehlversuch-Lockout (sonst sperrt es alle), 60/min-Limit gilt weiter", async () => {
+      for (let i = 0; i < m.guard.PUBLIC_FAIL_LIMIT + 5; i++) await m.guard.recordFailedToken("unknown");
+      expect(await m.guard.checkPublicRequest("unknown", "photo")).toEqual({ ok: true });
+      for (let i = 0; i < m.guard.PUBLIC_PAGE_LIMIT; i++) await m.guard.checkPublicRequest("unknown", "page");
+      expect(await m.guard.checkPublicRequest("unknown", "page")).toEqual({ ok: false, retryAfterSec: m.guard.PUBLIC_PAGE_WINDOW_SEC });
+    });
   });
 });
