@@ -46,6 +46,15 @@ export async function listOwnDoneToursForStats(userId: string): Promise<StatTour
   }));
 }
 
+/** Gipfel eigener Ideen (Status `idea`): fuer den Hinweis "Idee vorhanden" im Gipfelbuch. */
+export async function listOwnIdeaPeaks(userId: string): Promise<{ tourId: string; osmId: number | null; name: string }[]> {
+  return db
+    .select({ tourId: tours.id, osmId: tourPeaks.osmId, name: tourPeaks.name })
+    .from(tourPeaks)
+    .innerJoin(tours, eq(tours.id, tourPeaks.tourId))
+    .where(and(eq(tours.ownerId, userId), eq(tours.status, "idea")));
+}
+
 /** Gipfelzeilen aller eigenen gemachten, nicht abgebrochenen Touren (Eingabe fuer `groupPeakBook`). */
 export async function listOwnPeakBookRows(userId: string): Promise<PeakBookRow[]> {
   return db

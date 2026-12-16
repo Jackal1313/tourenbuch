@@ -13,6 +13,8 @@ export interface MapPeak {
   ascents: number;
   lat: number;
   lon: number;
+  /** Nicht besuchter Gipfel (grauer Punkt, Popup mit Idee-Link). */
+  unvisited?: { osmId: number; ideaTourId: string | null; sub: string | null };
 }
 
 const SRC = "peaks";
@@ -29,6 +31,14 @@ function popupContent(p: MapPeak): HTMLElement {
   meta.style.cssText = "font-size:12px;color:#5B6670";
   meta.textContent = [p.ele ? `${p.ele} m` : null, `${p.ascents}× bestiegen`].filter(Boolean).join(" · ");
   root.append(title, meta);
+  if (p.unvisited) {
+    meta.textContent = [p.ele ? `${p.ele} m` : null, "nicht besucht", p.unvisited.sub].filter(Boolean).join(" · ");
+    const a = document.createElement("a");
+    a.href = p.unvisited.ideaTourId ? `/tours/${p.unvisited.ideaTourId}` : `/tours/new?status=idea&peak=${p.unvisited.osmId}`;
+    a.textContent = p.unvisited.ideaTourId ? "Idee ansehen" : "Als Idee anlegen";
+    a.style.cssText = "display:inline-block;margin-top:6px;font-size:13px;color:#1F4D3A;text-decoration:underline";
+    root.append(a);
+  }
   return root;
 }
 
@@ -58,8 +68,8 @@ export function PeakMap({ peaks, className }: { peaks: MapPeak[]; className?: st
         type: "circle",
         source: SRC,
         paint: {
-          "circle-color": COLOR,
-          "circle-radius": ["interpolate", ["linear"], ["get", "ascents"], 1, 6, 5, 10, 10, 14],
+          "circle-color": ["case", ["get", "unvisited"], "#8A9490", COLOR],
+          "circle-radius": ["case", ["get", "unvisited"], 5, ["interpolate", ["linear"], ["get", "ascents"], 1, 6, 5, 10, 10, 14]],
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2,
         },
@@ -90,13 +100,15 @@ export function PeakMap({ peaks, className }: { peaks: MapPeak[]; className?: st
       type: "FeatureCollection",
       features: peaks.map((p) => ({
         type: "Feature",
-        properties: { key: p.key, ascents: p.ascents },
+        properties: { key: p.key, ascents: p.ascents, unvisited: Boolean(p.unvisited) },
         geometry: { type: "Point", coordinates: [p.lon, p.lat] },
       })),
     });
     if (!peaks.length) return;
-    const first: [number, number] = [peaks[0]!.lon, peaks[0]!.lat];
-    const b = peaks.reduce((acc, p) => acc.extend([p.lon, p.lat]), new maplibregl.LngLatBounds(first, first));
+    const shown = peaks.filter((p) => !p.unvisited);
+    const fit = shown.length ? shown : peaks;
+    const first: [number, number] = [fit[0]!.lon, fit[0]!.lat];
+    const b = fit.reduce((acc, p) => acc.extend([p.lon, p.lat]), new maplibregl.LngLatBounds(first, first));
     map.fitBounds(b, { padding: 40, maxZoom: 11, animate: false });
   }, [peaks, ready]);
 

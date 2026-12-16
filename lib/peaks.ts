@@ -10,6 +10,8 @@ import 'server-only';
 //   d  name:de (optional, only when different from n)
 import { buildIndex, fold, loadGz, matchRank, nearestTo, nearTrack, distance, type TrackPoint } from './osm-geo';
 import type KDBush from 'kdbush';
+import { around } from 'geokdbush';
+import { peakKey } from './peak-book';
 
 export type { TrackPoint };
 
@@ -78,4 +80,75 @@ export function nearestPeak(lat: number, lon: number, maxDistM: number): Peak | 
 /** Gipfel per OSM-Node-ID (z. B. fuer Wetterort bei gespeicherten Touren). */
 export function getPeakById(id: number): Peak | null {
   return get().peaks.find((p) => p.id === id) ?? null;
+}
+
+/** Ab dieser Isolation (km Abstand zum naechsten hoeheren Gipfel) gilt ein Gipfel als Hauptgipfel. */
+export const MAIN_PEAK_ISOLATION_KM = 1.5;
+
+export interface PeakRank {
+  role: 'main' | 'sub';
+  /** Naechster hoeherer Gipfel innerhalb der Schwelle, nur bei `sub`. */
+  parent?: Peak;
+  /** Abstand zum Elterngipfel in km, nur bei `sub`. */
+  isolationKm?: number;
+}
+
+const ranks = new Map<number, PeakRank>();
+
+/**
+ * Haupt-/Nebengipfel allein aus dem Katalog: Nebengipfel = es gibt innerhalb von
+ * `MAIN_PEAK_ISOLATION_KM` einen hoeheren Gipfel (bei gleicher Hoehe gewinnt die groessere ID).
+ * Peaks ohne Hoehe zaehlen als Hauptgipfel (nicht verstecken). Ergebnis ist gecacht.
+ */
+export function rankPeak(peak: Peak): PeakRank {
+  const hit = ranks.get(peak.id);
+  if (hit) return hit;
+  let rank: PeakRank = { role: 'main' };
+  if (peak.ele != null) {
+    const s = get();
+    const own = peak.ele;
+    const higher = (id: number) => {
+      const e = s.peaks[id].ele;
+      return e != null && (e > own || (e === own && s.peaks[id].id > peak.id));
+    };
+    const [i] = around(s.index, peak.lon, peak.lat, 1, MAIN_PEAK_ISOLATION_KM, higher);
+    if (i != null) {
+      const parent = s.peaks[i];
+      rank = { role: 'sub', parent, isolationKm: distance(peak.lon, peak.lat, parent.lon, parent.lat) };
+    }
+  }
+  ranks.set(peak.id, rank);
+  return rank;
+}
+
+export interface UnvisitedPeak extends Peak {
+  rank: PeakRank;
+}
+
+/**
+ * Gipfel des Katalogs, die nicht im Gipfelbuch stehen (`visitedKeys` = `peakKey`s), ab `minEle`,
+ * hoechste zuerst. `mainOnly` blendet Nebengipfel aus. `total` = Treffer vor der Kuerzung auf `limit`.
+ */
+export function listUnvisitedPeaks(opts: {
+  visitedKeys: ReadonlySet<string>;
+  minEle: number;
+  mainOnly: boolean;
+  query?: string;
+  limit?: number;
+}): { peaks: UnvisitedPeak[]; total: number } {
+  const q = opts.query ? fold(opts.query) : '';
+  const s = get();
+  const out: UnvisitedPeak[] = [];
+  for (let i = 0; i < s.peaks.length; i++) {
+    const p = s.peaks[i];
+    if (p.ele == null || p.ele < opts.minEle) continue;
+    if (q && matchRank(s.keys[i], q) < 0) continue;
+    if (opts.visitedKeys.has(`osm:${p.id}`) || opts.visitedKeys.has(peakKey({ osmId: null, name: p.name }))) continue;
+    if (p.nameDe && opts.visitedKeys.has(peakKey({ osmId: null, name: p.nameDe }))) continue;
+    const rank = rankPeak(p);
+    if (opts.mainOnly && rank.role === 'sub') continue;
+    out.push({ ...p, rank });
+  }
+  out.sort((a, b) => (b.ele ?? -1) - (a.ele ?? -1) || a.name.localeCompare(b.name, 'de'));
+  return { peaks: out.slice(0, opts.limit ?? 200), total: out.length };
 }

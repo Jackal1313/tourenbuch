@@ -8,10 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatDateDE } from "@/lib/dates";
-import { listOwnPeakBookRows } from "@/lib/db/repos/stats";
-import { filterPeakBook, formatPeakLine, groupPeakBook, PEAK_SORT_LABELS, PEAK_SORTS, parsePeakSort, sortPeakBook } from "@/lib/peak-book";
-import { getPeakById } from "@/lib/peaks";
+import { listOwnIdeaPeaks, listOwnPeakBookRows } from "@/lib/db/repos/stats";
+import { filterPeakBook, formatPeakLine, groupPeakBook, peakKey, PEAK_SORT_LABELS, PEAK_SORTS, parsePeakSort, sortPeakBook } from "@/lib/peak-book";
+import { getPeakById, listUnvisitedPeaks, type UnvisitedPeak } from "@/lib/peaks";
 import { requireUser } from "@/lib/session";
+
+const MIN_ELES = [2000, 2500, 3000, 3500] as const;
+const DEFAULT_MIN_ELE = 3000;
 
 export const metadata: Metadata = { title: "Gipfelbuch" };
 
@@ -22,13 +25,38 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
   const q = (first(sp.q) ?? "").trim().slice(0, 100);
   const sort = parsePeakSort(first(sp.sort));
 
-  const book = groupPeakBook(await listOwnPeakBookRows(user.id));
+  const showUnvisited = first(sp.unvisited) === "1";
+  const minEleParam = Number(first(sp.minEle));
+  const minEle = (MIN_ELES as readonly number[]).includes(minEleParam) ? minEleParam : DEFAULT_MIN_ELE;
+  const mainOnly = first(sp.rank) !== "all";
+
+  const [bookRows, ideaPeaks] = await Promise.all([listOwnPeakBookRows(user.id), showUnvisited ? listOwnIdeaPeaks(user.id) : Promise.resolve([])]);
+  const book = groupPeakBook(bookRows);
   const entries = sortPeakBook(filterPeakBook(book, q), sort);
 
   const mapPeaks: MapPeak[] = entries.flatMap((e) => {
     const p = e.osmId != null ? getPeakById(e.osmId) : null;
     return p ? [{ key: e.key, name: e.name, ele: e.ele ?? p.ele, ascents: e.ascents, lat: p.lat, lon: p.lon }] : [];
   });
+  const unvisited = showUnvisited
+    ? listUnvisitedPeaks({ visitedKeys: new Set(bookRows.map((r) => peakKey(r))), minEle, mainOnly, query: q })
+    : { peaks: [] as UnvisitedPeak[], total: 0 };
+  // Idee vorhanden: ueber OSM-ID bzw. Namen eigener Ideen
+  const ideaBy = new Map<string, string>();
+  for (const i of ideaPeaks) ideaBy.set(peakKey(i), i.tourId);
+  const ideaFor = (p: UnvisitedPeak) => ideaBy.get(`osm:${p.id}`) ?? ideaBy.get(peakKey({ osmId: null, name: p.name })) ?? null;
+  const subText = (p: UnvisitedPeak) => (p.rank.role === "sub" && p.rank.parent ? `Nebengipfel von ${p.rank.parent.name}` : null);
+  mapPeaks.push(
+    ...unvisited.peaks.map((p) => ({
+      key: `osm:${p.id}`,
+      name: p.name,
+      ele: p.ele,
+      ascents: 0,
+      lat: p.lat,
+      lon: p.lon,
+      unvisited: { osmId: p.id, ideaTourId: ideaFor(p), sub: subText(p) },
+    })),
+  );
   const totalAscents = book.reduce((n, e) => n + e.ascents, 0);
 
   return (
@@ -48,6 +76,21 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
             </option>
           ))}
         </NativeSelect>
+        <label className="flex h-9 items-center gap-2 text-sm">
+          <input type="checkbox" name="unvisited" value="1" defaultChecked={showUnvisited} className="size-4" />
+          Nicht besuchte Gipfel
+        </label>
+        <NativeSelect name="minEle" defaultValue={String(minEle)} aria-label="Mindesthöhe nicht besuchter Gipfel" className="h-9 w-auto min-w-32">
+          {MIN_ELES.map((m) => (
+            <option key={m} value={m}>
+              ab {m} m
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect name="rank" defaultValue={mainOnly ? "main" : "all"} aria-label="Haupt- und Nebengipfel" className="h-9 w-auto min-w-40">
+          <option value="main">Nur Hauptgipfel</option>
+          <option value="all">Auch Nebengipfel</option>
+        </NativeSelect>
         <Button type="submit" size="lg">
           Anwenden
         </Button>
@@ -56,7 +99,10 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
       <p className="text-sm text-muted-foreground" aria-live="polite">
         {book.length} Gipfel, {totalAscents} {totalAscents === 1 ? "Besteigung" : "Besteigungen"} auf gemachten Touren
         {q ? ` · ${entries.length} Treffer` : ""}
+        {showUnvisited ? ` · ${unvisited.total} nicht besucht (ab ${minEle} m${mainOnly ? ", nur Hauptgipfel" : ""})` : ""}
       </p>
+
+      {showUnvisited && mapPeaks.length > 0 && book.length === 0 && <PeakMapLoader peaks={mapPeaks} />}
 
       {book.length === 0 ? (
         <div className="rounded-xl border border-dashed p-10 text-center">
@@ -97,6 +143,43 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
             </ul>
           )}
         </>
+      )}
+
+      {showUnvisited && (
+        <section aria-labelledby="unvisited-title" className="space-y-2">
+          <h2 id="unvisited-title" className="text-xl font-semibold">
+            Nicht besuchte Gipfel
+          </h2>
+          {unvisited.peaks.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Keine Treffer.</p>
+          ) : (
+            <>
+              <ul className="divide-y rounded-xl border bg-card">
+                {unvisited.peaks.map((p) => {
+                  const idea = ideaFor(p);
+                  return (
+                    <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                      <div className="min-w-0">
+                        <p className="font-medium">
+                          {p.name} <span className="font-normal text-muted-foreground tabular-nums">({p.ele} m)</span>
+                        </p>
+                        {subText(p) && <p className="text-xs text-muted-foreground">{subText(p)}</p>}
+                      </div>
+                      <Button asChild size="sm" variant="outline">
+                        {idea ? <Link href={`/tours/${idea}`}>Idee ansehen</Link> : <Link href={`/tours/new?status=idea&peak=${p.id}`}>Als Idee anlegen</Link>}
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {unvisited.total > unvisited.peaks.length && (
+                <p className="text-xs text-muted-foreground">
+                  Nur die höchsten {unvisited.peaks.length} von {unvisited.total} angezeigt. Mit Suche oder höherer Mindesthöhe eingrenzen.
+                </p>
+              )}
+            </>
+          )}
+        </section>
       )}
     </div>
   );

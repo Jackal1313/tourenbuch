@@ -49,3 +49,30 @@ describe('peaks', () => {
     expect(nearestPeak(48.2, 16.37, 100)).toBeNull();
   });
 });
+
+describe('Haupt-/Nebengipfel', () => {
+  it('Grossglockner ist Hauptgipfel, Kleinglockner Nebengipfel von ihm', async () => {
+    const { rankPeak, searchPeaks: sp } = await import('../../lib/peaks');
+    const gross = sp('grossglockner').find((p) => p.ele === 3798)!;
+    expect(rankPeak(gross).role).toBe('main');
+    const klein = sp('kleinglockner').find((p) => p.name === 'Kleinglockner');
+    if (klein) {
+      const r = rankPeak(klein);
+      expect(r.role).toBe('sub');
+      expect(r.parent?.ele).toBeGreaterThan(klein.ele!);
+    }
+  });
+
+  it('Liste nicht besuchter Gipfel: schliesst besuchte aus und filtert Nebengipfel', async () => {
+    const { listUnvisitedPeaks, searchPeaks: sp } = await import('../../lib/peaks');
+    const gross = sp('grossglockner').find((p) => p.ele === 3798)!;
+    const all = listUnvisitedPeaks({ visitedKeys: new Set(), minEle: 3500, mainOnly: false, limit: 1000 });
+    expect(all.peaks.some((p) => p.id === gross.id)).toBe(true);
+    const visited = listUnvisitedPeaks({ visitedKeys: new Set([`osm:${gross.id}`]), minEle: 3500, mainOnly: false, limit: 1000 });
+    expect(visited.peaks.some((p) => p.id === gross.id)).toBe(false);
+    const main = listUnvisitedPeaks({ visitedKeys: new Set(), minEle: 3500, mainOnly: true, limit: 1000 });
+    expect(main.total).toBeLessThan(all.total);
+    expect(main.peaks.every((p) => p.rank.role === 'main')).toBe(true);
+    expect(all.peaks.every((p, i, a) => i === 0 || a[i - 1].ele! >= p.ele!)).toBe(true);
+  });
+});
