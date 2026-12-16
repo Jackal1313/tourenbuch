@@ -132,6 +132,14 @@ export async function saveTourAction(tourId: string | null, formData: FormData):
         difficulties: input.difficulties,
         peaks: input.peaks,
         huts: hutWrites,
+        // Beim Anlegen einer Idee direkt mit App-Nutzern teilen (lesend); unbekannte IDs filtert das Repo
+        userShares:
+          !existing && input.status === "idea"
+            ? formData
+                .getAll("shareUserId")
+                .filter((x): x is string => typeof x === "string")
+                .slice(0, 200)
+            : undefined,
         // Begleitung nur bei gemachten Touren; bei Ideen bleibt sie unveraendert
         companions: input.status === "done" ? input.companions : undefined,
       },

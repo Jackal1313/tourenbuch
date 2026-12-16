@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertTriangleIcon, LinkIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react";
 import type { ImportUrlResponse } from "@/app/api/import/url/route";
@@ -15,15 +15,31 @@ import { importedToFormInitial } from "@/lib/importers/to-form";
 import { TourForm } from "./tour-form";
 
 /** Importierter Tour-Link: Adresse eingeben, Vorschau lesen, vorausgefuelltes Tourformular pruefen und speichern. */
-export function UrlImport({ kind = "idea", large = false }: { kind?: "idea" | "done"; large?: boolean } = {}) {
-  const [url, setUrl] = useState("");
+export function UrlImport({
+  kind = "idea",
+  large = false,
+  initialUrl,
+}: { kind?: "idea" | "done"; large?: boolean; /** z. B. aus dem Teilen-Menue: wird vorausgefuellt und sofort importiert */ initialUrl?: string } = {}) {
+  const [url, setUrl] = useState(initialUrl ?? "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<(ImportUrlResponse & { nonce: number }) | null>(null);
+  const autoStarted = useRef(false);
 
-  async function run(e: React.FormEvent) {
+  useEffect(() => {
+    if (initialUrl && !autoStarted.current) {
+      autoStarted.current = true;
+      void importUrl(initialUrl);
+    }
+  }, [initialUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function run(e: React.FormEvent) {
     e.preventDefault();
-    if (!url.trim() || loading) return;
+    void importUrl(url);
+  }
+
+  async function importUrl(raw: string) {
+    if (!raw.trim() || loading) return;
     setLoading(true);
     setError(null);
     setResult(null);
@@ -31,7 +47,7 @@ export function UrlImport({ kind = "idea", large = false }: { kind?: "idea" | "d
       const res = await fetch("/api/import/url", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: url.trim() }),
+        body: JSON.stringify({ url: raw.trim() }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {

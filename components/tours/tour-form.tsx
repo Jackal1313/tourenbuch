@@ -84,7 +84,9 @@ export function TourForm({ initial, importSource }: { initial: TourFormInitial; 
   const [peaks, setPeaks] = useState<PeakDraft[]>(() => initial.peaks.map((p) => ({ ...p, key: newKey() })));
   const [huts, setHuts] = useState<HutDraft[]>(() => initial.huts.map((h) => ({ ...h, key: newKey() })));
   const [companions, setCompanions] = useState(initial.companions);
-  const companionOptions = useCompanionOptions(v.status === "done");
+  const showShare = v.status === "idea" && !initial.id;
+  const companionOptions = useCompanionOptions(v.status === "done" || showShare);
+  const [shareIds, setShareIds] = useState<Set<string>>(new Set());
   const [difficulties, setDifficulties] = useState<DifficultyDraft[]>(() =>
     initial.difficulties.length
       ? initial.difficulties.map((d) => ({ ...d, key: newKey() }))
@@ -391,6 +393,46 @@ export function TourForm({ initial, importSource }: { initial: TourFormInitial; 
             <CompanionEditor value={companions} onChange={setCompanions} options={companionOptions} idPrefix="tour-companion" />
             <input type="hidden" name="companions" value={JSON.stringify(chipsToInput(companions))} />
             {errors.companions && <p className="text-sm text-destructive">{errors.companions}</p>}
+          </CardContent>
+        </Card>
+      )}
+
+      {showShare && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Mit anderen teilen</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-xs text-muted-foreground">Die gewählten App-Nutzer sehen die Idee nur lesend, unter „Geteilt mit mir“. Später änderbar über „Teilen“.</p>
+            {!companionOptions ? (
+              <p className="text-sm text-muted-foreground">Nutzer werden geladen …</p>
+            ) : companionOptions.candidates.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Es gibt noch keine weiteren Nutzer.</p>
+            ) : (
+              <ul className="max-h-48 space-y-1 overflow-y-auto">
+                {companionOptions.candidates.map((c) => (
+                  <li key={c.id}>
+                    <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-accent/50">
+                      <input
+                        type="checkbox"
+                        checked={shareIds.has(c.id)}
+                        onChange={(e) =>
+                          setShareIds((cur) => {
+                            const next = new Set(cur);
+                            if (e.target.checked) next.add(c.id);
+                            else next.delete(c.id);
+                            return next;
+                          })
+                        }
+                        className="size-4 accent-[var(--primary)]"
+                      />
+                      {c.name}
+                    </label>
+                    {shareIds.has(c.id) && <input type="hidden" name="shareUserId" value={c.id} />}
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
       )}

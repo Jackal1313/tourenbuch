@@ -11,9 +11,28 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Tour hinzufügen" };
 
-export default async function AddTourPage({ searchParams }: { searchParams: Promise<{ kind?: string | string[] }> }) {
+type SearchValue = string | string[] | undefined;
+
+/** Erste http(s)-Adresse aus den Share-/Query-Parametern (`url`, sonst `text`, sonst `title`). */
+function sharedUrl(params: { url?: SearchValue; text?: SearchValue; title?: SearchValue }): string | null {
+  for (const v of [params.url, params.text, params.title]) {
+    const s = Array.isArray(v) ? v[0] : v;
+    const m = s?.match(/https?:\/\/[^\s<>"']+/i);
+    if (m) return m[0];
+  }
+  return null;
+}
+
+export default async function AddTourPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ kind?: string | string[]; url?: SearchValue; text?: SearchValue; title?: SearchValue }>;
+}) {
   const user = await requireUser();
-  const kind = parseBatchKind((await searchParams).kind);
+  const params = await searchParams;
+  const initialUrl = sharedUrl(params);
+  // Ein geteilter Link ist immer eine Tourenidee
+  const kind = initialUrl ? "idea" : parseBatchKind(params.kind);
   const sites = supportedSites();
 
   const tab = (value: "idea" | "done", label: string) => (
@@ -48,7 +67,7 @@ export default async function AddTourPage({ searchParams }: { searchParams: Prom
               <CardDescription>Der schnellste Weg: Adresse einfügen, Angaben prüfen, als Idee speichern.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <UrlImport kind="idea" large />
+              <UrlImport key={initialUrl ?? ""} kind="idea" large initialUrl={initialUrl ?? undefined} />
               <div className="space-y-1 text-sm" data-testid="supported-sites">
                 <p className="font-medium">Unterstützte Seiten (voller Import):</p>
                 <ul className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
