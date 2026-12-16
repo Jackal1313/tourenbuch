@@ -107,7 +107,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
           )}
         </div>
       ) : tab === "ideas" ? (
-        <ul className="grid gap-2">
+        <ul className="grid grid-cols-1 gap-2">
           {tours.map((t) => (
             <li key={t.id}>
               <IdeaCard tour={t} today={today} />
@@ -115,7 +115,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
           ))}
         </ul>
       ) : (
-        <ul className="grid gap-3 lg:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {tours.map((t) => (
             <li key={t.id}>
               <TourCard tour={t} />
