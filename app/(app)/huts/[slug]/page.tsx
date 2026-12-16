@@ -5,20 +5,19 @@ import { BedDoubleIcon, ExternalLinkIcon, GlobeIcon, MailIcon, MapPinIcon, Mount
 import { ConfirmActionButton } from "@/components/confirm-action-button";
 import { HutBadges } from "@/components/huts/hut-list-item";
 import { HutMapLoader } from "@/components/huts/hut-map-loader";
-import { OverrideForm } from "@/components/huts/override-form";
+import { CommentForm, PrivateNoteForm, SuggestForm } from "@/components/huts/hut-feedback";
 import { VisitDialog } from "@/components/huts/visit-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateDE, todayBerlin } from "@/lib/dates";
 import { canEditCustomHut } from "@/lib/authz";
 import { listHutVisitCompanions } from "@/lib/db/repos/companions";
-import { getHutView, listOverridesForHut, listVisitsForHut } from "@/lib/db/repos/huts";
-import { bookingLinks, BOOKING_LABELS, HUT_SOURCE_LABELS, mailHref, OVERRIDE_LABELS, safeWebsite, slugToRef, telHref } from "@/lib/hut-utils";
-import { getCatalogHut } from "@/lib/huts";
+import { getHutView, getPrivateNote, listComments, listOwnSuggestions, listVisitsForHut } from "@/lib/db/repos/huts";
+import { bookingLinks, BOOKING_LABELS, HUT_SOURCE_LABELS, mailHref, formatFieldValue, OVERRIDE_LABELS, safeWebsite, slugToRef, telHref } from "@/lib/hut-utils";
 import { HUT_STAY_KIND_LABELS, SEASON_LABELS } from "@/lib/labels";
 import { requireUser } from "@/lib/session";
 import { getCustomHut } from "@/lib/db/repos/huts";
-import { deleteCustomHutAction, deleteVisitAction, clearOverrideAction } from "../actions";
+import { deleteCommentAction, deleteCustomHutAction, deleteVisitAction } from "../actions";
 
 async function load(userId: string, slug: string) {
   const ref = slugToRef(slug);
@@ -58,16 +57,17 @@ export default async function HutDetailPage({
   if (!found) notFound();
   const { ref, hut } = found;
 
-  const [visits, overrides, customRow] = await Promise.all([
+  const [visits, privateNote, comments, suggestions, customRow] = await Promise.all([
     listVisitsForHut(user.id, ref),
-    listOverridesForHut(user.id, ref),
+    getPrivateNote(user.id, ref),
+    listComments(ref),
+    listOwnSuggestions(user.id, ref),
     ref.startsWith("custom:") ? getCustomHut(ref.slice(7)) : Promise.resolve(null),
   ]);
   const companionsByVisit = await listHutVisitCompanions(
     user.id,
     visits.map((v) => v.id),
   );
-  const catalog = ref.startsWith("custom:") ? undefined : getCatalogHut(ref);
   const hutresBase = process.env.HUTRES_BASE_URL;
   const links = bookingLinks(hut, hutresBase);
   const tel = telHref(hut.phone);
@@ -142,7 +142,7 @@ export default async function HutDetailPage({
                   {hut.warden}
                 </Row>
               )}
-              {!tel && !mail && !web && <li className="text-muted-foreground">Keine Kontaktdaten bekannt. Du kannst sie unten als Korrektur ergänzen.</li>}
+              {!tel && !mail && !web && <li className="text-muted-foreground">Keine Kontaktdaten bekannt. Du kannst sie unten als Änderung vorschlagen.</li>}
             </ul>
             {hut.src !== "osm" && hut.src !== "custom" && (
               <p className="text-sm text-muted-foreground">
@@ -173,10 +173,10 @@ export default async function HutDetailPage({
               <dt className="text-muted-foreground">Quelle</dt>
               <dd>{HUT_SOURCE_LABELS[hut.src]}</dd>
             </dl>
-            {hut.notes && (
+            {customRow?.notes && (
               <p className="rounded-lg bg-accent/50 p-3 text-sm whitespace-pre-line">
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">Notiz (für alle)</span>
-                {hut.notes}
+                <span className="mb-1 block text-xs font-medium text-muted-foreground">Hinweis zum Eintrag</span>
+                {customRow.notes}
               </p>
             )}
           </CardContent>
@@ -260,33 +260,66 @@ export default async function HutDetailPage({
 
       <Card>
         <CardHeader>
-          <CardTitle>Meine Korrektur (nur für dich sichtbar)</CardTitle>
+          <CardTitle>Kommentare ({comments.length})</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Gilt nur für dich, niemand sonst sieht sie, und bleibt auch nach einer Aktualisierung des Katalogs erhalten. Notizen zu einem Aufenthalt gehören zu deinen Besuchen.
-          </p>
-          {overrides.length > 0 && (
-            <ul className="space-y-1.5 text-sm">
-              {overrides.map((o) => (
-                <li key={o.field} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5">
-                  <span>
-                    <span className="text-muted-foreground">{OVERRIDE_LABELS[o.field]}: </span>
-                    <span className="font-medium">{typeof o.value === "boolean" ? (o.value ? "ja" : "nein") : String(o.value)}</span>
-                    {catalog && o.field !== "notes" && <span className="ml-2 text-xs text-muted-foreground">Katalog: {formatCatalog(catalog, o.field)}</span>}
-                  </span>
-                  <form action={clearOverrideAction}>
-                    <input type="hidden" name="hutRef" value={ref} />
-                    <input type="hidden" name="field" value={o.field} />
-                    <Button type="submit" variant="ghost" size="xs">
-                      Entfernen
-                    </Button>
-                  </form>
+          <p className="text-sm text-muted-foreground">Für alle Nutzer sichtbar, z. B. Tipps zu Winterraum, Wasser oder Anreise.</p>
+          {comments.length > 0 && (
+            <ul className="space-y-2" data-testid="hut-comments">
+              {comments.map((c) => (
+                <li key={c.id} className="rounded-lg border p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>
+                      <span className="font-medium text-foreground">{c.author}</span> · {formatDateDE(c.createdAt.toISOString().slice(0, 10))}
+                    </span>
+                    {(c.userId === user.id || user.isAdmin) && (
+                      <form action={deleteCommentAction}>
+                        <input type="hidden" name="id" value={c.id} />
+                        <Button type="submit" variant="ghost" size="xs">
+                          Löschen
+                        </Button>
+                      </form>
+                    )}
+                  </div>
+                  <p className="mt-1 whitespace-pre-line">{c.body}</p>
                 </li>
               ))}
             </ul>
           )}
-          <OverrideForm hutRef={ref} />
+          <CommentForm hutRef={ref} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Meine private Notiz</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">Nur für dich sichtbar. Leer speichern entfernt die Notiz. Notizen zu einem Aufenthalt gehören zu deinen Besuchen.</p>
+          <PrivateNoteForm hutRef={ref} note={privateNote ?? ""} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Änderung vorschlagen</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">Stimmt ein Wert nicht, z. B. Telefon, Höhe oder Betten? Schlage den richtigen vor. Der Admin prüft und übernimmt ihn dann für alle.</p>
+          {suggestions.length > 0 && (
+            <ul className="space-y-1.5 text-sm" data-testid="own-suggestions">
+              {suggestions.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5">
+                  <span>
+                    <span className="text-muted-foreground">{OVERRIDE_LABELS[s.field as keyof typeof OVERRIDE_LABELS] ?? s.field}: </span>
+                    <span className="font-medium">{formatFieldValue(s.value)}</span>
+                  </span>
+                  <span className="text-xs text-muted-foreground">{s.status === "open" ? "wartet auf Prüfung" : s.status === "accepted" ? "übernommen" : "abgelehnt"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <SuggestForm hutRef={ref} />
         </CardContent>
       </Card>
 
@@ -310,11 +343,4 @@ export default async function HutDetailPage({
       )}
     </div>
   );
-}
-
-function formatCatalog(h: NonNullable<ReturnType<typeof getCatalogHut>>, field: string): string {
-  const v = (h as unknown as Record<string, unknown>)[field];
-  if (v == null || v === "") return "leer";
-  if (typeof v === "boolean") return v ? "ja" : "nein";
-  return String(v);
 }

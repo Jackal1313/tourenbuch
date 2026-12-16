@@ -88,7 +88,7 @@ Regeln für Portabilität:
 - **Besuche**: `hut_visits` (user_id, hut_ref `hutres:<id>`/`osm:<id>`/`custom:<id>`, date, nights (0 = Einkehr), **kind `overnight`/`stop`**, **season `summer`/`winter`** (aus Datum vorgeschlagen, änderbar), winterraum (bool), tour_id (optional), rating, **notes**; strikt privat, nur der Besitzer liest/ändert)
 - Touren verknüpfen Hütten (Einkehr unterwegs oder Übernachtung bei Mehrtagestour) → Besuche entstehen beim Speichern der Tour automatisch als Vorschlag; Tour bekommt dafür `end_date`
 - Hütten werden am Track automatisch vorgeschlagen (≤ 100 m), wie bei Gipfeln
-- **UI**: `/huts` Katalog mit Karte und Liste; Filter besucht/unbesucht, Übernachtung/Einkehr, Sommer/Winter, Gebirge, Selbstversorger, buchbar über, Verein; Hütten-Detail mit Kontaktdaten (Telefon/E-Mail anklickbar), Buchungsweg-Button, eigenen Besuchen und Notizen (Besuche sind strikt privat, auch bei geteilten Touren; Korrekturen unter „Meine Korrektur (nur für dich sichtbar)“); Statistik „Hüttenbuch": Anzahl Hütten, Nächte, Lieblingshütte
+- **UI**: `/huts` Katalog mit Karte und Liste; Filter besucht/unbesucht, Übernachtung/Einkehr, Sommer/Winter, Gebirge, Selbstversorger, buchbar über, Verein; Hütten-Detail mit Kontaktdaten (Telefon/E-Mail anklickbar), Buchungsweg-Button, eigenen Besuchen und Notizen (Besuche sind strikt privat, auch bei geteilten Touren; Kommentare für alle, private Notiz, Änderungsvorschläge an den Admin (Übernahme unter `/admin/suggestions` gilt für alle)); Statistik „Hüttenbuch": Anzahl Hütten, Nächte, Lieblingshütte
 - CSV-Export auch für Hüttenbesuche
 
 ## Anbindung Hutres (`C:\vs\00private\hüttenreservierung`)

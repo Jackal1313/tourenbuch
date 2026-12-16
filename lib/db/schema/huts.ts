@@ -85,3 +85,57 @@ export const hutOverrides = pgTable(
   },
   (t) => [uniqueIndex("hut_overrides_user_ref_field_idx").on(t.userId, t.hutRef, t.field)],
 );
+
+/** Kommentare zu einer Huette, fuer alle Nutzer sichtbar. */
+export const hutComments = pgTable(
+  "hut_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hutRef: text("hut_ref").$type<HutRef>().notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("hut_comments_ref_idx").on(t.hutRef, t.createdAt)],
+);
+
+/** Aenderungsvorschlaege fuer Katalogwerte; der Admin uebernimmt oder lehnt ab. */
+export const hutSuggestions = pgTable(
+  "hut_suggestions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hutRef: text("hut_ref").$type<HutRef>().notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    field: text("field").notNull(),
+    value: jsonb("value").notNull(),
+    /** Wert zum Zeitpunkt des Vorschlags (fuer den Vergleich), null = leer. */
+    oldValue: jsonb("old_value"),
+    reason: text("reason"),
+    /** `open` | `accepted` | `rejected`. */
+    status: text("status").notNull().default("open"),
+    decidedBy: text("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("hut_suggestions_status_idx").on(t.status, t.createdAt), index("hut_suggestions_ref_idx").on(t.hutRef)],
+);
+
+/** Vom Admin uebernommene Korrekturen am Katalog, gelten fuer alle Nutzer (persoenliche Werte gehen vor). */
+export const hutPatches = pgTable(
+  "hut_patches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hutRef: text("hut_ref").$type<HutRef>().notNull(),
+    field: text("field").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [uniqueIndex("hut_patches_ref_field_idx").on(t.hutRef, t.field)],
+);

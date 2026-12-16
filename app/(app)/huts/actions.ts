@@ -7,7 +7,12 @@ import { fail, ok, type ActionState } from "@/lib/action-state";
 import { parseCompanionJson } from "@/lib/companions";
 import { setHutVisitCompanions } from "@/lib/db/repos/companions";
 import {
+  acceptSuggestion,
+  addComment,
   createCustomHut,
+  createSuggestion,
+  deleteComment,
+  rejectSuggestion,
   createVisit,
   deleteCustomHut,
   deleteVisit,
@@ -17,8 +22,8 @@ import {
   type CustomHutInput,
 } from "@/lib/db/repos/huts";
 import { parseVisitFormData } from "@/lib/hut-visits";
-import { isOverrideField, refToSlug, safeWebsite } from "@/lib/hut-utils";
-import { requireUser } from "@/lib/session";
+import { refToSlug, safeWebsite } from "@/lib/hut-utils";
+import { requireAdmin, requireUser } from "@/lib/session";
 import { CUSTOM_HUT_TYPES } from "@/lib/types";
 
 const blank = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
@@ -138,26 +143,59 @@ export async function deleteCustomHutAction(formData: FormData): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Korrekturen und Notizen
+// Private Notiz, Kommentare, Aenderungsvorschlaege
 // ---------------------------------------------------------------------------
 
-/** Korrektur/Notiz setzen; leerer Wert entfernt die Korrektur. */
-export async function saveOverrideAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+/** Private Notiz setzen; leerer Text entfernt sie. */
+export async function savePrivateNoteAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   const ref = String(formData.get("hutRef") ?? "");
-  const field = String(formData.get("field") ?? "");
-  if (!isOverrideField(field)) return fail("Dieses Feld kann nicht korrigiert werden.");
   const raw = formData.get("value");
-  const done = await setOverride(user.id, ref, field, typeof raw === "string" ? raw : null);
-  if (!done) return fail("Der Wert ist ungültig oder die Hütte unbekannt.");
+  const done = await setOverride(user.id, ref, "notes", typeof raw === "string" ? raw : null);
+  if (!done) return fail("Die Notiz ist zu lang oder die Hütte unbekannt.");
   revalidateHut(ref);
-  return ok(raw ? "Korrektur gespeichert." : "Korrektur entfernt.");
+  return ok(typeof raw === "string" && raw.trim() ? "Notiz gespeichert." : "Notiz entfernt.");
 }
 
-export async function clearOverrideAction(formData: FormData): Promise<void> {
+export async function addCommentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const ref = String(formData.get("hutRef") ?? "");
+  const raw = formData.get("body");
+  if (typeof raw !== "string" || !raw.trim()) return fail("Bitte einen Kommentar eingeben.");
+  if (!(await addComment(user.id, ref, raw))) return fail("Der Kommentar ist zu lang oder die Hütte unbekannt.");
+  revalidateHut(ref);
+  return ok("Kommentar veröffentlicht.");
+}
+
+export async function deleteCommentAction(formData: FormData): Promise<void> {
+  const user = await requireUser();
+  const ref = await deleteComment(user, String(formData.get("id") ?? ""));
+  if (ref) revalidateHut(ref);
+}
+
+export async function suggestChangeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   const ref = String(formData.get("hutRef") ?? "");
   const field = String(formData.get("field") ?? "");
-  if (isOverrideField(field)) await setOverride(user.id, ref, field, null);
+  const value = formData.get("value");
+  const reason = formData.get("reason");
+  const res = await createSuggestion(user.id, ref, field, typeof value === "string" ? value : null, typeof reason === "string" ? reason : null);
+  const msg: Record<Exclude<Awaited<ReturnType<typeof createSuggestion>>, "ok">, string> = {
+    unknown_hut: "Diese Hütte oder dieses Feld gibt es nicht.",
+    invalid: "Bitte einen gültigen neuen Wert eingeben.",
+    unchanged: "Dieser Wert gilt bereits.",
+    duplicate: "Für dieses Feld wartet schon ein Vorschlag von dir auf Prüfung.",
+    limit: "Du hast zu viele offene Vorschläge. Bitte warte auf die Prüfung.",
+  };
+  if (res !== "ok") return fail(msg[res]);
   revalidateHut(ref);
+  return ok("Vorschlag gesendet. Der Admin prüft ihn.");
+}
+
+export async function decideSuggestionAction(formData: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const ref = formData.get("decision") === "accept" ? await acceptSuggestion(admin.id, id) : await rejectSuggestion(admin.id, id);
+  revalidatePath("/admin/suggestions");
+  if (ref) revalidateHut(ref);
 }

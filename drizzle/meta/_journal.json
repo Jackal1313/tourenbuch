@@ -64,6 +64,13 @@
       "when": 1797357007265,
       "tag": "0008_v2_sharing_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797415712340,
+      "tag": "0009_hut_comments_suggestions",
+      "breakpoints": true
     }
   ]
 }

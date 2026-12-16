@@ -219,6 +219,21 @@ export const OVERRIDE_LABELS: Record<OverrideField, string> = {
   notes: "Notiz",
 };
 
+/** Felder, die als Aenderung vorgeschlagen werden koennen (Notiz ist privat und gehoert nicht dazu). */
+export const SUGGEST_FIELDS = (Object.keys(OVERRIDE_FIELDS) as OverrideField[]).filter((f) => f !== "notes");
+export type SuggestField = Exclude<OverrideField, "notes">;
+
+export function isSuggestField(v: string): v is SuggestField {
+  return (SUGGEST_FIELDS as string[]).includes(v);
+}
+
+/** Wert fuer die Anzeige (Ja/Nein, leer). */
+export function formatFieldValue(v: unknown): string {
+  if (v == null || v === "") return "leer";
+  if (typeof v === "boolean") return v ? "ja" : "nein";
+  return String(v);
+}
+
 export function isOverrideField(v: string): v is OverrideField {
   return Object.prototype.hasOwnProperty.call(OVERRIDE_FIELDS, v);
 }

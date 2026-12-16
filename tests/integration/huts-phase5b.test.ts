@@ -32,7 +32,7 @@ describe.skipIf(!TEST_DB)("Huettenbuch (Integration)", () => {
     const postgres = (await import("postgres")).default;
     const client = postgres(TEST_DB!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(client), { migrationsFolder: "drizzle" });
-    await client.unsafe("truncate users, invites, tours, routes, jobs, huts_custom, hut_overrides restart identity cascade");
+    await client.unsafe("truncate users, invites, tours, routes, jobs, huts_custom, hut_overrides, hut_patches restart identity cascade");
     await client.end();
     m = {
       schema: await import("@/lib/db/schema"),

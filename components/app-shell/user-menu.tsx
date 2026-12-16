@@ -40,6 +40,13 @@ export function UserMenu({ label, email, isAdmin }: { label: string; email: stri
             </Link>
           </DropdownMenuItem>
         )}
+        {isAdmin && (
+          <DropdownMenuItem asChild>
+            <Link href="/admin/suggestions">
+              <ShieldIcon /> Vorschläge (Admin)
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <form action={signOutAction} onSubmit={() => void clearPrivateCaches()}>
           <DropdownMenuItem asChild>

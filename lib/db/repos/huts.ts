@@ -7,7 +7,7 @@ import "server-only";
 import { and, asc, desc, eq, ilike, inArray, sql } from "drizzle-orm";
 import { canEditCustomHut, canEditHutVisit, tourReadableBy } from "../../authz";
 import { computeHutBookStats, type HutBookStats, type VisitInput } from "../../hut-visits";
-import { applyOverrides, isOverrideField, parseOverrideValue, type HutView, type OverrideField } from "../../hut-utils";
+import { applyOverrides, isOverrideField, isSuggestField, parseOverrideValue, type HutView, type OverrideField } from "../../hut-utils";
 import { allCatalogHuts, findCatalogHutsNearTrack, getCatalogHut, matchCatalogHutNames, searchCatalogHuts } from "../../huts";
 import { matchHutNames } from "../../huts-merge";
 import { buildIndex, nearTrack, type TrackPoint } from "../../osm-geo";
@@ -15,7 +15,7 @@ import type { CustomHutType, HutRef } from "../../types";
 import { isHutRef } from "../../types";
 import { db } from "../index";
 import { listHutVisitCompanions } from "./companions";
-import { hutOverrides, hutsCustom, hutVisits, tours } from "../schema";
+import { hutComments, hutOverrides, hutPatches, hutSuggestions, hutsCustom, hutVisits, tours, users } from "../schema";
 
 export type CustomHutRow = typeof hutsCustom.$inferSelect;
 export type HutVisitRow = typeof hutVisits.$inferSelect;
@@ -46,18 +46,23 @@ export function customToView(row: CustomHutRow): HutView {
   return v;
 }
 
-/** Eigene Korrekturen von `viewerId`: Huette -> Feld -> Wert (Korrekturen anderer bleiben unsichtbar). */
+/**
+ * Wirksame Werte fuer `viewerId`: vom Admin uebernommene Katalogkorrekturen (`hut_patches`, fuer alle)
+ * und darueber die eigenen Werte (`hut_overrides`, z. B. private Notiz). Huette -> Feld -> Wert.
+ */
 export async function loadOverrides(viewerId: string, refs?: readonly string[]): Promise<Map<string, Map<string, unknown>>> {
-  const rows = refs
-    ? refs.length
-      ? await db
-          .select()
-          .from(hutOverrides)
-          .where(and(eq(hutOverrides.userId, viewerId), inArray(hutOverrides.hutRef, [...refs] as HutRef[])))
-      : []
-    : await db.select().from(hutOverrides).where(eq(hutOverrides.userId, viewerId));
+  const limited = refs ? [...refs] as HutRef[] : null;
+  const empty = limited !== null && limited.length === 0;
+  const [patches, rows] = empty
+    ? [[], []]
+    : await Promise.all([
+        limited ? db.select().from(hutPatches).where(inArray(hutPatches.hutRef, limited)) : db.select().from(hutPatches),
+        limited
+          ? db.select().from(hutOverrides).where(and(eq(hutOverrides.userId, viewerId), inArray(hutOverrides.hutRef, limited)))
+          : db.select().from(hutOverrides).where(eq(hutOverrides.userId, viewerId)),
+      ]);
   const out = new Map<string, Map<string, unknown>>();
-  for (const r of rows) {
+  for (const r of [...patches, ...rows]) {
     if (!isOverrideField(r.field)) continue;
     const m = out.get(r.hutRef) ?? new Map<string, unknown>();
     m.set(r.field, r.value);
@@ -232,6 +237,9 @@ export async function deleteCustomHut(user: { id: string; isAdmin?: boolean }, i
       .where(eq(hutVisits.hutRef, `custom:${id}`));
     if (n > 0) return "has_visits" as const;
     await tx.delete(hutOverrides).where(eq(hutOverrides.hutRef, `custom:${id}`));
+    await tx.delete(hutPatches).where(eq(hutPatches.hutRef, `custom:${id}`));
+    await tx.delete(hutSuggestions).where(eq(hutSuggestions.hutRef, `custom:${id}`));
+    await tx.delete(hutComments).where(eq(hutComments.hutRef, `custom:${id}`));
     await tx.delete(hutsCustom).where(eq(hutsCustom.id, id));
     return "ok" as const;
   });
@@ -260,7 +268,7 @@ export interface OverrideRow {
   updatedAt: Date;
 }
 
-/** Eigene Korrekturen von `viewerId` an einer Huette. */
+/** Eigene persoenliche Werte von `viewerId` an einer Huette (ohne globale Patches). */
 export async function listOverridesForHut(viewerId: string, ref: string): Promise<OverrideRow[]> {
   const rows = await db
     .select({ field: hutOverrides.field, value: hutOverrides.value, updatedAt: hutOverrides.updatedAt })
@@ -269,7 +277,17 @@ export async function listOverridesForHut(viewerId: string, ref: string): Promis
   return rows.filter((r) => isOverrideField(r.field)).map((r) => ({ field: r.field as OverrideField, value: r.value, updatedAt: r.updatedAt }));
 }
 
-/** Eigene Korrektur setzen (Wert) oder entfernen (null); beruehrt nie Korrekturen anderer Nutzer. Liefert false bei unbekannter Huette/ungueltigem Wert. */
+/** Private Notiz von `viewerId` an einer Huette (null = keine). */
+export async function getPrivateNote(viewerId: string, ref: string): Promise<string | null> {
+  const [row] = await db
+    .select({ value: hutOverrides.value })
+    .from(hutOverrides)
+    .where(and(eq(hutOverrides.userId, viewerId), eq(hutOverrides.hutRef, ref as HutRef), eq(hutOverrides.field, "notes")))
+    .limit(1);
+  return typeof row?.value === "string" ? row.value : null;
+}
+
+/** Eigene private Notiz setzen oder (leer) entfernen. Liefert false bei unbekannter Huette/zu langem Text. */
 export async function setOverride(userId: string, ref: string, field: OverrideField, raw: unknown): Promise<boolean> {
   if (!(await hutExists(ref))) return false;
   const value = parseOverrideValue(field, raw);
@@ -283,6 +301,135 @@ export async function setOverride(userId: string, ref: string, field: OverrideFi
     .values({ userId, hutRef: ref as HutRef, field, value })
     .onConflictDoUpdate({ target: [hutOverrides.userId, hutOverrides.hutRef, hutOverrides.field], set: { value, updatedAt: new Date() } });
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Kommentare (fuer alle sichtbar)
+// ---------------------------------------------------------------------------
+
+export interface HutCommentView {
+  id: string;
+  userId: string;
+  author: string;
+  body: string;
+  createdAt: Date;
+}
+
+export async function listComments(ref: string): Promise<HutCommentView[]> {
+  const rows = await db
+    .select({ id: hutComments.id, userId: hutComments.userId, dn: users.displayName, name: users.name, email: users.email, body: hutComments.body, createdAt: hutComments.createdAt })
+    .from(hutComments)
+    .innerJoin(users, eq(users.id, hutComments.userId))
+    .where(eq(hutComments.hutRef, ref as HutRef))
+    .orderBy(desc(hutComments.createdAt));
+  return rows.map((r) => ({ id: r.id, userId: r.userId, author: r.dn?.trim() || r.name?.trim() || r.email.split("@")[0], body: r.body, createdAt: r.createdAt }));
+}
+
+export async function addComment(userId: string, ref: string, body: string): Promise<boolean> {
+  const text = body.trim();
+  if (!text || text.length > 2000 || !(await hutExists(ref))) return false;
+  await db.insert(hutComments).values({ userId, hutRef: ref as HutRef, body: text });
+  return true;
+}
+
+/** Eigenen Kommentar loeschen; Admins duerfen jeden loeschen. */
+export async function deleteComment(user: { id: string; isAdmin: boolean }, id: string): Promise<string | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await db.select().from(hutComments).where(eq(hutComments.id, id)).limit(1);
+  if (!row || (row.userId !== user.id && !user.isAdmin)) return null;
+  await db.delete(hutComments).where(eq(hutComments.id, id));
+  return row.hutRef;
+}
+
+// ---------------------------------------------------------------------------
+// Aenderungsvorschlaege
+// ---------------------------------------------------------------------------
+
+export type SuggestionRow = typeof hutSuggestions.$inferSelect;
+export type SuggestResult = "ok" | "unknown_hut" | "invalid" | "unchanged" | "duplicate" | "limit";
+
+const MAX_OPEN_SUGGESTIONS_PER_USER = 30;
+
+/** Wirksamer Wert (Katalog + Patches, ohne eigene Werte) eines Feldes; fuer den Vergleich im Vorschlag. */
+async function currentValue(ref: string, field: OverrideField): Promise<unknown> {
+  const row = ref.startsWith("custom:") ? await getCustomHut(ref.slice(7)) : null;
+  const base = row ? customToView(row) : ref.startsWith("custom:") ? null : getCatalogHut(ref);
+  if (!base) return null;
+  const patch = (await db.select().from(hutPatches).where(and(eq(hutPatches.hutRef, ref as HutRef), eq(hutPatches.field, field))).limit(1))[0];
+  const v = patch ? patch.value : (base as unknown as Record<string, unknown>)[field];
+  return v ?? null;
+}
+
+export async function createSuggestion(userId: string, ref: string, field: string, raw: unknown, reason: string | null): Promise<SuggestResult> {
+  if (!isSuggestField(field) || !(await hutExists(ref))) return "unknown_hut";
+  const value = parseOverrideValue(field, raw);
+  if (value === undefined || value === null) return "invalid";
+  const old = await currentValue(ref, field);
+  if (old === value) return "unchanged";
+  const mine = await db
+    .select({ id: hutSuggestions.id, ref: hutSuggestions.hutRef, field: hutSuggestions.field })
+    .from(hutSuggestions)
+    .where(and(eq(hutSuggestions.userId, userId), eq(hutSuggestions.status, "open")));
+  if (mine.some((r) => r.ref === ref && r.field === field)) return "duplicate";
+  if (mine.length >= MAX_OPEN_SUGGESTIONS_PER_USER) return "limit";
+  await db.insert(hutSuggestions).values({ userId, hutRef: ref as HutRef, field, value, oldValue: old, reason: reason?.trim().slice(0, 1000) || null });
+  return "ok";
+}
+
+/** Eigene Vorschlaege an einer Huette (alle Status, neueste zuerst). */
+export async function listOwnSuggestions(userId: string, ref: string): Promise<SuggestionRow[]> {
+  return db
+    .select()
+    .from(hutSuggestions)
+    .where(and(eq(hutSuggestions.userId, userId), eq(hutSuggestions.hutRef, ref as HutRef)))
+    .orderBy(desc(hutSuggestions.createdAt))
+    .limit(20);
+}
+
+export interface OpenSuggestion extends SuggestionRow {
+  author: string;
+  hutName: string;
+}
+
+export async function listOpenSuggestions(): Promise<OpenSuggestion[]> {
+  const rows = await db
+    .select({ s: hutSuggestions, dn: users.displayName, name: users.name, email: users.email })
+    .from(hutSuggestions)
+    .innerJoin(users, eq(users.id, hutSuggestions.userId))
+    .where(eq(hutSuggestions.status, "open"))
+    .orderBy(asc(hutSuggestions.createdAt));
+  const names = await resolveHutNames("", rows.map((r) => r.s.hutRef));
+  return rows.map((r) => ({ ...r.s, author: r.dn?.trim() || r.name?.trim() || r.email.split("@")[0], hutName: names.get(r.s.hutRef) ?? r.s.hutRef }));
+}
+
+export async function countOpenSuggestions(): Promise<number> {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(hutSuggestions).where(eq(hutSuggestions.status, "open"));
+  return r?.n ?? 0;
+}
+
+/** Vorschlag uebernehmen: globalen Patch setzen (fuer alle sichtbar) und Status setzen. Liefert die Huette oder null. */
+export async function acceptSuggestion(adminId: string, id: string): Promise<string | null> {
+  if (!isUuid(id)) return null;
+  return db.transaction(async (tx) => {
+    const [s] = await tx.select().from(hutSuggestions).where(and(eq(hutSuggestions.id, id), eq(hutSuggestions.status, "open"))).limit(1);
+    if (!s || !isSuggestField(s.field)) return null;
+    await tx
+      .insert(hutPatches)
+      .values({ hutRef: s.hutRef, field: s.field, value: s.value })
+      .onConflictDoUpdate({ target: [hutPatches.hutRef, hutPatches.field], set: { value: s.value, updatedAt: new Date() } });
+    await tx.update(hutSuggestions).set({ status: "accepted", decidedBy: adminId, decidedAt: new Date() }).where(eq(hutSuggestions.id, id));
+    return s.hutRef;
+  });
+}
+
+export async function rejectSuggestion(adminId: string, id: string): Promise<string | null> {
+  if (!isUuid(id)) return null;
+  const [s] = await db
+    .update(hutSuggestions)
+    .set({ status: "rejected", decidedBy: adminId, decidedAt: new Date() })
+    .where(and(eq(hutSuggestions.id, id), eq(hutSuggestions.status, "open")))
+    .returning({ ref: hutSuggestions.hutRef });
+  return s?.ref ?? null;
 }
 
 // ---------------------------------------------------------------------------
