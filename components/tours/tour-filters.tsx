@@ -23,7 +23,12 @@ interface Props {
 }
 
 /** Filterleiste als GET-Formular; Aenderungen an Auswahlfeldern senden sofort ab (Textsuche per Enter/Button). */
-export function TourFiltersBar({ filters, tab, years, people, companions, currentUserId }: Props) {
+export function TourFiltersBar(props: Props) {
+  // Neu einhaengen, wenn sich Filter aus der URL aendern (z.B. "Zurücksetzen"), sonst behalten unkontrollierte Felder ihren Wert
+  return <TourFiltersForm key={`${props.tab}|${JSON.stringify(props.filters)}`} {...props} />;
+}
+
+function TourFiltersForm({ filters, tab, years, people, companions, currentUserId }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const [scale, setScale] = useState<DifficultyScale | "">(filters.difficultyScale ?? "");
   const submit = () => formRef.current?.requestSubmit();

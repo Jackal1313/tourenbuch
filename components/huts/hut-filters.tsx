@@ -12,7 +12,12 @@ import { HUT_STAY_KIND_LABELS, SEASON_LABELS } from "@/lib/labels";
 import { HUT_STAY_KINDS, SEASONS } from "@/lib/types";
 
 /** Filterleiste des Huettenkatalogs als GET-Formular; Auswahlfelder senden sofort ab, Text per Enter/Button. */
-export function HutFiltersBar({ filters, ranges, showHutres }: { filters: HutFilters; ranges: string[]; showHutres: boolean }) {
+export function HutFiltersBar(props: { filters: HutFilters; ranges: string[]; showHutres: boolean }) {
+  // Neu einhaengen, wenn sich Filter aus der URL aendern (z.B. "Zurücksetzen"), sonst behalten unkontrollierte Felder ihren Wert
+  return <HutFiltersForm key={JSON.stringify(props.filters)} {...props} />;
+}
+
+function HutFiltersForm({ filters, ranges, showHutres }: { filters: HutFilters; ranges: string[]; showHutres: boolean }) {
   const formRef = useRef<HTMLFormElement>(null);
   const submit = () => formRef.current?.requestSubmit();
   return (
