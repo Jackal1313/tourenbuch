@@ -76,3 +76,12 @@ describe('Haupt-/Nebengipfel', () => {
     expect(all.peaks.every((p, i, a) => i === 0 || a[i - 1].ele! >= p.ele!)).toBe(true);
   });
 });
+
+describe('Mindesthoehe 0', () => {
+  it('keine Einschraenkung liefert mehr Treffer als ab 1000 m', async () => {
+    const { listUnvisitedPeaks } = await import('../../lib/peaks');
+    const base = { visitedKeys: new Set<string>(), mainOnly: false, limit: 5 };
+    expect(listUnvisitedPeaks({ ...base, minEle: 0 }).total).toBeGreaterThan(listUnvisitedPeaks({ ...base, minEle: 1000 }).total);
+    expect(listUnvisitedPeaks({ ...base, minEle: 0 }).peaks).toHaveLength(5);
+  });
+});

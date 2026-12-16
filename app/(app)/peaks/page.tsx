@@ -13,7 +13,7 @@ import { filterPeakBook, formatPeakLine, groupPeakBook, peakKey, PEAK_SORT_LABEL
 import { getPeakById, listUnvisitedPeaks, type UnvisitedPeak } from "@/lib/peaks";
 import { requireUser } from "@/lib/session";
 
-const MIN_ELES = [2000, 2500, 3000, 3500] as const;
+const MIN_ELES = [0, 1000, 1500, 2000, 2500, 3000, 3500] as const;
 const DEFAULT_MIN_ELE = 3000;
 
 export const metadata: Metadata = { title: "Gipfelbuch" };
@@ -83,7 +83,7 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
         <NativeSelect name="minEle" defaultValue={String(minEle)} aria-label="Mindesthöhe nicht besuchter Gipfel" className="h-9 w-auto min-w-32">
           {MIN_ELES.map((m) => (
             <option key={m} value={m}>
-              ab {m} m
+              {m === 0 ? "Alle Höhen" : `ab ${m} m`}
             </option>
           ))}
         </NativeSelect>
@@ -99,7 +99,7 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
       <p className="text-sm text-muted-foreground" aria-live="polite">
         {book.length} Gipfel, {totalAscents} {totalAscents === 1 ? "Besteigung" : "Besteigungen"} auf gemachten Touren
         {q ? ` · ${entries.length} Treffer` : ""}
-        {showUnvisited ? ` · ${unvisited.total} nicht besucht (ab ${minEle} m${mainOnly ? ", nur Hauptgipfel" : ""})` : ""}
+        {showUnvisited ? ` · ${unvisited.total} nicht besucht (${minEle ? `ab ${minEle} m` : "alle Höhen"}${mainOnly ? ", nur Hauptgipfel" : ""})` : ""}
       </p>
 
       {showUnvisited && mapPeaks.length > 0 && book.length === 0 && <PeakMapLoader peaks={mapPeaks} />}
@@ -161,7 +161,7 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
                     <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                       <div className="min-w-0">
                         <p className="font-medium">
-                          {p.name} <span className="font-normal text-muted-foreground tabular-nums">({p.ele} m)</span>
+                          {p.name} <span className="font-normal text-muted-foreground tabular-nums">{p.ele != null ? `(${p.ele} m)` : "(Höhe unbekannt)"}</span>
                         </p>
                         {subText(p) && <p className="text-xs text-muted-foreground">{subText(p)}</p>}
                       </div>

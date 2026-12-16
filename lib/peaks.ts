@@ -127,7 +127,7 @@ export interface UnvisitedPeak extends Peak {
 
 /**
  * Gipfel des Katalogs, die nicht im Gipfelbuch stehen (`visitedKeys` = `peakKey`s), ab `minEle`,
- * hoechste zuerst. `mainOnly` blendet Nebengipfel aus. `total` = Treffer vor der Kuerzung auf `limit`.
+ * hoechste zuerst (`minEle` 0 = keine Einschraenkung, auch ohne Hoehe). `mainOnly` blendet Nebengipfel aus. `total` = Treffer vor der Kuerzung auf `limit`.
  */
 export function listUnvisitedPeaks(opts: {
   visitedKeys: ReadonlySet<string>;
@@ -138,17 +138,18 @@ export function listUnvisitedPeaks(opts: {
 }): { peaks: UnvisitedPeak[]; total: number } {
   const q = opts.query ? fold(opts.query) : '';
   const s = get();
-  const out: UnvisitedPeak[] = [];
+  const out: Peak[] = [];
   for (let i = 0; i < s.peaks.length; i++) {
     const p = s.peaks[i];
-    if (p.ele == null || p.ele < opts.minEle) continue;
+    if (opts.minEle > 0 ? p.ele == null || p.ele < opts.minEle : false) continue;
     if (q && matchRank(s.keys[i], q) < 0) continue;
     if (opts.visitedKeys.has(`osm:${p.id}`) || opts.visitedKeys.has(peakKey({ osmId: null, name: p.name }))) continue;
     if (p.nameDe && opts.visitedKeys.has(peakKey({ osmId: null, name: p.nameDe }))) continue;
-    const rank = rankPeak(p);
-    if (opts.mainOnly && rank.role === 'sub') continue;
-    out.push({ ...p, rank });
+    // Rang nur berechnen, wenn er den Treffer entscheidet; sonst erst fuer die angezeigten
+    if (opts.mainOnly && rankPeak(p).role === 'sub') continue;
+    out.push(p);
   }
   out.sort((a, b) => (b.ele ?? -1) - (a.ele ?? -1) || a.name.localeCompare(b.name, 'de'));
-  return { peaks: out.slice(0, opts.limit ?? 200), total: out.length };
+  const peaks = out.slice(0, opts.limit ?? 200).map((p) => ({ ...p, rank: rankPeak(p) }));
+  return { peaks, total: out.length };
 }
