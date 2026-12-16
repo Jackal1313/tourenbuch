@@ -67,7 +67,7 @@ export default async function HutsPage({ searchParams }: { searchParams: Promise
       </div>
 
       {openTours.length > 0 && (
-        <Link href="/huts/offen" className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm transition-colors hover:bg-accent">
+        <Link href="/huts/open" className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm transition-colors hover:bg-accent">
           <span>
             <span className="font-medium">
               {openTours.length} {openTours.length === 1 ? "Tour" : "Touren"}
