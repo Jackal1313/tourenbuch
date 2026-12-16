@@ -4,6 +4,9 @@ import { DownloadIcon, FileArchiveIcon, InboxIcon, LinkIcon, TriangleAlertIcon, 
 import { disconnectStravaAction } from "@/app/(app)/strava/actions";
 import { revokeLinkAction } from "@/app/(app)/settings/actions";
 import { ConfirmActionButton } from "@/components/confirm-action-button";
+import { LinkCompanionForm } from "@/components/settings/link-companion-form";
+import { suggestCompanionNames } from "@/lib/db/repos/companions";
+import { listShareCandidates } from "@/lib/db/repos/shares";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { SignOutButton } from "@/components/settings/sign-out-button";
 import { ThemeSelect } from "@/components/settings/theme-select";
@@ -42,7 +45,12 @@ const dateTimeFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin"
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [strava, links] = await Promise.all([getStravaStatus(user.id), listLinksForUser(user.id)]);
+  const [strava, links, companionNames, candidates] = await Promise.all([
+    getStravaStatus(user.id),
+    listLinksForUser(user.id),
+    suggestCompanionNames(user.id, "", 100),
+    listShareCandidates(user.id),
+  ]);
   const stravaConfigured = isStravaConfigured();
   const placeholder = user.name || user.email.split("@")[0];
 
@@ -142,6 +150,14 @@ export default async function SettingsPage() {
             })}
           </ul>
         )}
+      </Section>
+
+      <Section
+        id="begleitung"
+        title="Begleitung verknüpfen"
+        description="Freitext-Namen aus Touren und Hüttenbesuchen einem App-Nutzer zuordnen."
+      >
+        <LinkCompanionForm names={companionNames} users={candidates} />
       </Section>
 
       <Section id="darstellung" title="Darstellung" description="Hell oder dunkel.">

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fail, ok, type ActionState } from "@/lib/action-state";
+import { linkCompanionName } from "@/lib/db/repos/companions";
 import { revokeLink } from "@/lib/db/repos/share-links";
 import { updateUserDisplayName } from "@/lib/db/repos/users";
 import { requireUser } from "@/lib/session";
@@ -26,6 +27,19 @@ export async function updateProfileAction(_prev: ActionState, formData: FormData
   await updateUserDisplayName(user.id, parsed.data.displayName || null);
   revalidatePath("/", "layout");
   return ok("Anzeigename gespeichert.");
+}
+
+/** Freitext-Begleitung `name` in allen eigenen Touren/Huettenbesuchen durch einen App-Nutzer ersetzen. */
+export async function linkCompanionAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const name = String(formData.get("name") ?? "").trim();
+  const target = String(formData.get("userId") ?? "");
+  if (!name || !target) return fail("Bitte Namen und Nutzer wählen.");
+  const n = await linkCompanionName(user.id, name, target);
+  if (n === null) return fail("Der gewählte Nutzer wurde nicht gefunden.");
+  revalidatePath("/tours", "layout");
+  revalidatePath("/settings");
+  return ok(n === 0 ? "Nichts zu ändern." : `${n} Eintrag${n === 1 ? "" : "e"} umgestellt.`);
 }
 
 /** Freigabe-Link widerrufen (nur eigene Links). */

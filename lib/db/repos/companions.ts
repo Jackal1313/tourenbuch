@@ -154,6 +154,54 @@ export async function listHutVisitCompanions(userId: string, visitIds: readonly 
 }
 
 // ---------------------------------------------------------------------------
+// Freitext-Name -> App-Nutzer
+// ---------------------------------------------------------------------------
+
+/**
+ * Alle Freitext-Eintraege `name` (ohne Gross-/Kleinschreibung) in eigenen Touren und eigenen
+ * Huettenbesuchen durch den App-Nutzer `targetUserId` ersetzen. Ist der Nutzer schon eingetragen,
+ * entfaellt nur der Freitext-Eintrag. null = Zielnutzer ungueltig, sonst Anzahl umgestellter Eintraege.
+ */
+export async function linkCompanionName(ownerId: string, name: string, targetUserId: string): Promise<number | null> {
+  const key = name.trim().toLocaleLowerCase("de");
+  if (!key) return null;
+  return db.transaction(async (tx) => {
+    if (!(await filterExistingUserIds(tx, ownerId, [targetUserId])).length) return null;
+    const match = (n: unknown) => sql`lower(trim(${n})) = ${key}`;
+    let total = 0;
+
+    // Tour
+    const tourScope = sql`${tourCompanions.tourId} in (select ${tours.id} from ${tours} where ${tourOwnedBy(ownerId)})`;
+    const tourDup = sql`${tourCompanions.name} is not null and ${match(tourCompanions.name)} and ${tourScope}`;
+    // Freitext weg, wenn Nutzer schon dabei ist oder derselbe Name mehrfach an der Tour steht
+    await tx.delete(tourCompanions).where(
+      and(
+        sql`${tourDup}`,
+        sql`(exists (select 1 from ${tourCompanions} tc2 where tc2.tour_id = ${tourCompanions.tourId} and tc2.user_id = ${targetUserId})
+          or exists (select 1 from ${tourCompanions} tc3 where tc3.tour_id = ${tourCompanions.tourId} and tc3.name is not null and lower(trim(tc3.name)) = ${key} and tc3.id < ${tourCompanions.id}))`,
+      ),
+    );
+    total += (await tx.update(tourCompanions).set({ userId: targetUserId, name: null }).where(sql`${tourDup}`).returning({ id: tourCompanions.id })).length;
+
+    // Huettenbesuch
+    const visitScope = sql`${hutVisitCompanions.visitId} in (select ${hutVisits.id} from ${hutVisits} where ${hutVisits.userId} = ${ownerId})`;
+    const visitDup = sql`${hutVisitCompanions.name} is not null and ${match(hutVisitCompanions.name)} and ${visitScope}`;
+    await tx.delete(hutVisitCompanions).where(
+      and(
+        sql`${visitDup}`,
+        sql`(exists (select 1 from ${hutVisitCompanions} vc2 where vc2.visit_id = ${hutVisitCompanions.visitId} and vc2.user_id = ${targetUserId})
+          or exists (select 1 from ${hutVisitCompanions} vc3 where vc3.visit_id = ${hutVisitCompanions.visitId} and vc3.name is not null and lower(trim(vc3.name)) = ${key} and vc3.id < ${hutVisitCompanions.id}))`,
+      ),
+    );
+    total += (
+      await tx.update(hutVisitCompanions).set({ userId: targetUserId, name: null }).where(sql`${visitDup}`).returning({ id: hutVisitCompanions.id })
+    ).length;
+
+    return total;
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Vorschlaege
 // ---------------------------------------------------------------------------
 
