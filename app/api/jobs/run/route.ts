@@ -31,6 +31,6 @@ export async function POST(req: Request) {
   // Keep-alive
   await db.execute(sql`select 1`);
   const recurring = await enqueueDueRecurringJobs();
-  const summary = await runJobs({ timeBudgetMs: 45_000 });
+  const summary = await runJobs({ timeBudgetMs: 55_000 });
   return NextResponse.json({ ok: true, recurring, ...summary });
 }

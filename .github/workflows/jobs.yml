@@ -26,7 +26,7 @@ defaults:
 jobs:
   run:
     runs-on: [self-hosted, tourenbuch]
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - name: POST /api/jobs/run
         env:
@@ -36,6 +36,14 @@ jobs:
           if [ -z "$APP_URL" ] || [ -z "$JOBS_SECRET" ]; then
             echo "APP_URL/JOBS_SECRET nicht gesetzt – uebersprungen."; exit 0
           fi
-          curl --fail-with-body --silent --show-error --max-time 90 \
-            -X POST -H "Authorization: Bearer $JOBS_SECRET" \
-            "${APP_URL%/}/api/jobs/run"
+          # Mehrfach hintereinander aufrufen, solange Jobs abgearbeitet werden (z. B. grosser Strava-Import).
+          # Stopp: Queue leer, nur noch verschobene Jobs (Rate-Limit) oder 8 Durchlaeufe.
+          for i in 1 2 3 4 5 6 7 8; do
+            out=$(curl --fail-with-body --silent --show-error --max-time 90 \
+              -X POST -H "Authorization: Bearer $JOBS_SECRET" \
+              "${APP_URL%/}/api/jobs/run")
+            echo "$out"
+            claimed=$(echo "$out" | sed -n 's/.*"claimed":\([0-9]*\).*/\1/p')
+            deferred=$(echo "$out" | sed -n 's/.*"deferred":\([0-9]*\).*/\1/p')
+            [ "${claimed:-0}" -gt "${deferred:-0}" ] || break
+          done
