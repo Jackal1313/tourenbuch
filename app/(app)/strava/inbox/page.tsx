@@ -117,10 +117,10 @@ export default async function StravaInboxPage({ searchParams }: { searchParams: 
             </p>
           )}
           <InboxFilters filters={filters} years={overview.years} types={overview.types} counts={overview.counts} />
-          <InboxList key={`${filters.state}-${filters.year ?? ""}-${filters.type ?? ""}-${filters.minElev ?? ""}`} items={items} state={filters.state ?? "pending"} />
           {truncated && (
-            <p className="text-sm text-muted-foreground">Es werden nur die neuesten 1000 Einträge angezeigt – bitte nach Jahr oder Typ filtern.</p>
+            <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Es werden nur die neuesten 1000 Einträge angezeigt – bitte nach Jahr oder Typ filtern.</p>
           )}
+          <InboxList key={`${filters.state}-${filters.year ?? ""}-${filters.type ?? ""}-${filters.minElev ?? ""}`} items={items} state={filters.state ?? "pending"} />
         </>
       )}
     </div>
