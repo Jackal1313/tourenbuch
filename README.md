@@ -102,9 +102,13 @@ TEST_DATABASE_URL=postgres://tourenbuch:tourenbuch@localhost:5432/tourenbuch_tes
    je IP, 3 je Adresse/15 min; global max. 100 tatsächlich versendete Anmelde-Mails/Tag.
 4. Admins sind `users.is_admin = true` (erster Admin per `db:seed-admin`).
 
+## URL-Import
+
+Unterstützt: Komoot, bergfex, bergsteigen.com, bergtour-online.de, hoehenrausch.de, tourentipp.com; alles andere liefert Titel, Bild und Link (OpenGraph). hikr.org, alpenvereinaktiv.com und outdooractive.com blockieren automatische Abrufe; die Importer melden das (`blocked_by_site`) mit dem Hinweis, die GPX-Datei von Hand herunterzuladen und hochzuladen. Sperren werden nie umgangen. Details: [`lib/importers/README.md`](lib/importers/README.md#unterstützte-seiten-stand-16122026).
+
 ## Parser-Überwachung
 
-Die URL-Importer (`lib/importers/`) hängen am HTML fremder Seiten. `.github/workflows/parser-health.yml` prüft deshalb täglich (und per `workflow_dispatch`) auf dem Self-hosted-Runner je Parser 1–2 echte Beispiel-URLs aus `tests/canary/urls.json` (`npm run parser:canary`, auch lokal ausführbar; echter Netzabruf, keine Secrets, keine DB). Eine Abweichung (fehlender Titel/Kennzahl/GPX oder Rückfall auf OpenGraph) lässt den Lauf fehlschlagen und löst die normale GitHub-Fehlermail aus. Neue URL: Eintrag in `tests/canary/urls.json` ergänzen. Bei Ausfall: Tabelle im Lauf lesen, Seite prüfen, ggf. Fixture + Parser anpassen. Details: [`lib/importers/README.md`](lib/importers/README.md#parser-ueberwachung-canary).
+Die URL-Importer (`lib/importers/`) hängen am HTML fremder Seiten. `.github/workflows/parser-health.yml` prüft deshalb täglich (und per `workflow_dispatch`) auf dem Self-hosted-Runner je Parser 1–2 echte Beispiel-URLs aus `tests/canary/urls.json` (`npm run parser:canary`, auch lokal ausführbar; echter Netzabruf, keine Secrets, keine DB). Eine Abweichung (fehlender Titel/Kennzahl/GPX oder Rückfall auf OpenGraph) lässt den Lauf fehlschlagen und löst die normale GitHub-Fehlermail aus. Neue URL: Eintrag in `tests/canary/urls.json` ergänzen. Seiten, die automatische Abrufe sperren (hikr.org, alpenvereinaktiv.com, outdooractive.com), stehen bewusst nicht im Canary. Bei Ausfall: Tabelle im Lauf lesen, Seite prüfen, ggf. Fixture + Parser anpassen. Details: [`lib/importers/README.md`](lib/importers/README.md#parser-ueberwachung-canary).
 
 ## Strava
 

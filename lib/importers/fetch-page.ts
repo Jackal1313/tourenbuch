@@ -22,6 +22,11 @@ export async function fetchPage(fetchFn: typeof fetch, url: string | URL, init?:
     if (e instanceof ImportError) throw e;
     throw new ImportError("unreachable", "Die Seite ist nicht erreichbar.", { cause: e });
   }
+  return pageFromResponse(res, url);
+}
+
+/** Antwort -> `Page`; wirft bei Fehlerstatus eine deutsche `ImportError`. */
+export async function pageFromResponse(res: Response, url: string | URL): Promise<Page> {
   if (res.status === 404 || res.status === 410) throw new ImportError("http_error", "Die Seite wurde nicht gefunden (404).");
   if (res.status === 401 || res.status === 403) throw new ImportError("http_error", "Die Seite erlaubt keinen automatischen Abruf oder verlangt eine Anmeldung.");
   if (res.status === 429) throw new ImportError("http_error", "Die Seite blockiert gerade weitere Abrufe (zu viele Anfragen). Bitte später erneut versuchen.");

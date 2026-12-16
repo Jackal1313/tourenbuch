@@ -6,7 +6,7 @@ Gipfel (`peaks: [{ name, route? }]`) werden serverseitig gegen den OSM-Katalog a
 
 ## Neuen Importer anlegen
 
-Du fasst nur diese Dateien an: `lib/importers/<site>.ts`, `tests/fixtures/importers/<site>/…`, `tests/unit/importers/<site>.test.ts` und in `index.ts` die **vorbereiteten, auskommentierten Zeilen** (Import + Eintrag in `IMPORTERS`) für deine Site einkommentieren bzw. umbenennen. Sonst nichts.
+Du fasst nur diese Dateien an: `lib/importers/<site>.ts`, `tests/fixtures/importers/<site>/…`, `tests/unit/importers/<site>.test.ts` und in `index.ts` Import-Zeile und Eintrag in `IMPORTERS` (alphabetisch). Neue Seiten, die Bots sperren: `fetchSitePage` aus `site-fetch.ts` statt `fetchPage` nutzen.
 
 ```ts
 import type { Importer } from "../types";
@@ -27,11 +27,27 @@ export const komoot: Importer = {
 ```
 
 - Nie `fetch` direkt, immer die übergebene `fetchFn` (echt: SSRF-geschützt, Tests: `fakeFetch`).
-- Fehler als `throw new ImportError(code, "Deutsche Meldung")` (`errors.ts`; Codes `invalid_url | blocked | unreachable | http_error | too_large | unsupported | parse_failed`). Bei `parse_failed`/`unsupported` fällt `importFromUrl` automatisch auf OpenGraph zurück (mit Warnung).
+- Fehler als `throw new ImportError(code, "Deutsche Meldung")` (`errors.ts`; Codes `invalid_url | blocked | blocked_by_site | unreachable | http_error | too_large | unsupported | parse_failed`). Bei `parse_failed`/`unsupported` fällt `importFromUrl` automatisch auf OpenGraph zurück (mit Warnung).
 - Einheiten in `ImportedTour`: Meter, Sekunden, ISO-Datum `YYYY-MM-DD`; `sourceUrl` = `url.href` (wird für die Duplikatwarnung verglichen). Ungültige Grade/Zahlen entfernt `sanitizeImportedTour` ohnehin.
 - Nur Felder setzen, die sicher erkannt wurden; lieber weglassen als raten.
 - GPX: `ImportedTour.gpx` als GPX-Text. Helfer in `gpx-link.ts`.
 - `canHandle` so eng wie möglich (Tour-Seiten), allgemeine Seiten übernimmt `opengraph`.
+
+## Unterstützte Seiten (Stand 16.12.2026)
+
+| Importer | Erkennt | Liefert | Stand |
+|---|---|---|---|
+| `komoot` | `/tour/<id>` (auch `/de-de/`, `share_token`) | alles inkl. Track | fertig |
+| `bergtour-online`, `hoehenrausch`, `tourentipp` | Tourseiten | Kennzahlen, Gipfel, Hütten, GPX | fertig |
+| `bergfex` | `bergfex.<tld>/sommer\|winter/<region>/touren/<kategorie>/<id>,<slug>/` (`.at/.de/.com/.ch/.it`, `m.`) | Titel, Beschreibung, Distanz, Höhenmeter, Dauer, höchster Punkt, Gipfel/Hütten des Wegverlaufs, Typ, Bild; Hinweise (bergfex-Stufe, Technik/Kondition, Region) in den Notizen | fertig; **kein GPX** (Download nur mit Konto), keine Startposition |
+| `bergsteigen` | `bergsteigen.com/touren/<kategorie>/<slug>/` (nicht `/touren/pdf/`) | Titel, Charakter, Schwierigkeit (SAC alpin/Ski/UIAA/Klettersteig), Berg + Höhe, Aufstieg, Dauer, Startpunkt (JSON-LD), Hütte, Notizen (Region, Ausgangspunkt, Route, Abstieg, Ausrüstung), Bild, **GPX** (öffentlicher Link) | fertig; keine Distanz auf der Seite |
+| `hikr` | `hikr.org/tour/post<id>.html` (+ Sprachpräfix, `m.`) | bei Sperre nichts | **blockiert** (Cloudflare-Prüfseite) -> `blocked_by_site` |
+| `alpenvereinaktiv` | `/<sprache>/tour/<slug>/<id>/` | bei Sperre nichts | **blockiert** (nginx 403, schon `robots.txt`) -> `blocked_by_site` |
+| `outdooractive` | `/<sprache>/route/.../<id>/`, `/r/<id>`, `oa.mg/...` | bei Sperre nichts | **blockiert** (nginx 403) -> `blocked_by_site` |
+
+**Blockierende Seiten:** Antwortet eine Seite mit 401/403/429, einer Cloudflare-/Captcha-Prüfseite (`site-fetch.ts`: `fetchSitePage`), wird die Sperre nicht umgangen (keine Browser-Tarnung, keine Proxys, kein Captcha). Der Importer wirft `ImportError("blocked_by_site", "Seite blockiert automatische Abrufe: GPX herunterladen und hochladen")`; es gibt keinen OpenGraph-Rückfall. Ist die Seite einmal ohne Sperre erreichbar, liest `parseGenericTourPage` Titel, Bild, Beschreibung, Kennzahlen (OpenGraph/JSON-LD) und einen öffentlich verlinkten GPX. Die seitenspezifische HTML-Struktur von hikr/alpenvereinaktiv/Outdooractive ist nicht ausgewertet, weil sie nie ausgeliefert wurde (nicht raten).
+
+**Offizielle Wege (alpenvereinaktiv/Outdooractive):** Die Outdooractive-Daten-API (`developers.outdooractive.com`, Daten + `download.tour.gpx`) braucht Projekt- und API-Schlüssel samt Vertrag/Nutzungsbedingungen (alpenvereinaktiv läuft auf derselben Plattform); eine oEmbed-Schnittstelle ist nicht dokumentiert. Beides ist nicht eingebaut. Ohne Vertrag bleibt: GPX auf der Seite herunterladen und in „Datei hochladen“ nutzen.
 
 ## Helfer
 

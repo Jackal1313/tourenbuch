@@ -1,5 +1,5 @@
 {
-  "_hinweis": "Beispiel-URLs fuer `npm run parser:canary` (siehe lib/importers/README.md). expect.title = Teilstring (ohne Gross-/Kleinschreibung); expect.numbers = Felder, die vorhanden und > 0 sein muessen; expect.gpx: true = GPX muss geliefert werden, false = nicht geprueft.",
+  "_hinweis": "Beispiel-URLs fuer `npm run parser:canary` (siehe lib/importers/README.md). expect.title = Teilstring (ohne Gross-/Kleinschreibung); expect.numbers = Felder, die vorhanden und > 0 sein muessen; expect.gpx: true = GPX muss geliefert werden, false = nicht geprueft. Nicht enthalten: hikr.org, alpenvereinaktiv.com und outdooractive.com (blockieren automatische Abrufe, Importer melden `blocked_by_site`; siehe lib/importers/README.md).",
   "entries": [
     {
       "parser": "komoot",
@@ -10,6 +10,26 @@
       "parser": "komoot",
       "url": "https://www.komoot.com/tour/3065006692",
       "expect": { "title": "Wimbachklamm", "numbers": ["distanceM", "ascentM"], "gpx": true }
+    },
+    {
+      "parser": "bergfex",
+      "url": "https://www.bergfex.at/sommer/bayern/touren/wanderung/757967,rotwand-gipfel-start-vom-spitzingsee/",
+      "expect": { "title": "Rotwand", "numbers": ["distanceM", "ascentM", "durationS"], "gpx": false }
+    },
+    {
+      "parser": "bergfex",
+      "url": "https://www.bergfex.com/sommer/bayern/touren/bergwandern/4928546,rotwand-rundwanderung-vom-spitzingsee-aus/",
+      "expect": { "title": "Rotwand", "numbers": ["distanceM", "ascentM", "durationS"], "gpx": false }
+    },
+    {
+      "parser": "bergsteigen",
+      "url": "https://www.bergsteigen.com/touren/hochtour/piz-buin-normalweg/",
+      "expect": { "title": "Piz Buin", "numbers": ["ascentM", "durationS"], "gpx": true }
+    },
+    {
+      "parser": "bergsteigen",
+      "url": "https://www.bergsteigen.com/touren/klettern/grosser-buchstein-normalweg/",
+      "expect": { "title": "Buchstein", "numbers": ["ascentM"], "gpx": true }
     },
     {
       "parser": "bergtour-online",
