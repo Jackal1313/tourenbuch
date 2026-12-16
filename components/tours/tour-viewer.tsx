@@ -13,7 +13,7 @@ const TourMap = dynamic(() => import("./tour-map").then((m) => m.TourMap), {
 });
 
 /** Karte + Hoehenprofil; der Zeiger im Profil verschiebt einen Marker auf der Karte. */
-export function TourViewer({ track, profile }: { track: LngLat[]; profile: ProfilePoint[] | null }) {
+export function TourViewer({ track, profile, publicView = false }: { track: LngLat[]; profile: ProfilePoint[] | null; publicView?: boolean }) {
   const [hoverM, setHoverM] = useState<number | null>(null);
   const cum = useMemo(() => cumulativeDistances(track), [track]);
   const summit = useMemo(() => (profile ? summitPoint(track, cum, profile) : null), [track, cum, profile]);
@@ -23,7 +23,7 @@ export function TourViewer({ track, profile }: { track: LngLat[]; profile: Profi
   );
   return (
     <div className="space-y-3">
-      <TourMap track={track} summit={summit} hover={hover} />
+      <TourMap track={track} summit={summit} hover={hover} hideBaseSwitch={publicView} />
       {profile && profile.length > 1 && <ElevationChart points={profile} onHover={setHoverM} />}
     </div>
   );
