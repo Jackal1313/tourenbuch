@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tourenbuch">
+  <title>Tourenbuch - Spiralnotizbuch mit Gipfelzickzack</title>
+  <rect id="bg" width="512" height="512" fill="var(--bg,#F7F4EE)"/>
+  <g id="glyph">
+    <rect x="136" y="70" width="258" height="372" rx="26" fill="var(--c1,#1F4D3A)"/>
+    <path d="M170 360 222 270 252 316 298 208 338 330" fill="none" stroke="var(--bg,#F7F4EE)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M170 150H300" stroke="var(--bg,#F7F4EE)" stroke-width="10" stroke-linecap="round"/>
+    <g fill="var(--c2,#E0684B)" stroke="var(--bg,#F7F4EE)" stroke-width="6">
+      <rect x="108" y="116" width="62" height="26" rx="13"/>
+      <rect x="108" y="180" width="62" height="26" rx="13"/>
+      <rect x="108" y="244" width="62" height="26" rx="13"/>
+      <rect x="108" y="308" width="62" height="26" rx="13"/>
+      <rect x="108" y="372" width="62" height="26" rx="13"/>
+    </g>
+    <rect x="352" y="62" width="24" height="388" rx="6" fill="var(--c2,#E0684B)" stroke="var(--bg,#F7F4EE)" stroke-width="6"/>
+  </g>
+</svg>
