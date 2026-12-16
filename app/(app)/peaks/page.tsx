@@ -15,6 +15,9 @@ import { requireUser } from "@/lib/session";
 
 const MIN_ELES = [0, 1000, 1500, 2000, 2500, 3000, 3500] as const;
 const DEFAULT_MIN_ELE = 3000;
+/** Liste zeigt die hoechsten LIST_LIMIT, die Karte bis zu MAP_LIMIT nicht besuchte Gipfel. */
+const LIST_LIMIT = 200;
+const MAP_LIMIT = 3000;
 
 export const metadata: Metadata = { title: "Gipfelbuch" };
 
@@ -39,7 +42,7 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
     return p ? [{ key: e.key, name: e.name, ele: e.ele ?? p.ele, ascents: e.ascents, lat: p.lat, lon: p.lon }] : [];
   });
   const unvisited = showUnvisited
-    ? listUnvisitedPeaks({ visitedKeys: new Set(bookRows.map((r) => peakKey(r))), minEle, mainOnly, query: q })
+    ? listUnvisitedPeaks({ visitedKeys: new Set(bookRows.map((r) => peakKey(r))), minEle, mainOnly, query: q, limit: MAP_LIMIT })
     : { peaks: [] as UnvisitedPeak[], total: 0 };
   // Idee vorhanden: ueber OSM-ID bzw. Namen eigener Ideen
   const ideaBy = new Map<string, string>();
@@ -155,7 +158,7 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
           ) : (
             <>
               <ul className="divide-y rounded-xl border bg-card">
-                {unvisited.peaks.map((p) => {
+                {unvisited.peaks.slice(0, LIST_LIMIT).map((p) => {
                   const idea = ideaFor(p);
                   return (
                     <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
@@ -172,9 +175,9 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
                   );
                 })}
               </ul>
-              {unvisited.total > unvisited.peaks.length && (
+              {unvisited.total > LIST_LIMIT && (
                 <p className="text-xs text-muted-foreground">
-                  Nur die höchsten {unvisited.peaks.length} von {unvisited.total} angezeigt. Mit Suche oder höherer Mindesthöhe eingrenzen.
+                  Liste: die höchsten {LIST_LIMIT} von {unvisited.total}. Karte: {Math.min(unvisited.total, MAP_LIMIT)}{unvisited.total > MAP_LIMIT ? " (höchste)" : ""}. Mit Suche oder höherer Mindesthöhe eingrenzen.
                 </p>
               )}
             </>
