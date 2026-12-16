@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2Icon, WifiOffIcon, WrenchIcon } from "lucide-react";
+import { enableReadonly } from "@/lib/readonly-guard";
 
 const CHECK_MS = 30_000;
 type Status = "ok" | "maintenance" | "offline" | "back";
@@ -54,6 +55,17 @@ export function MaintenanceBanner() {
       document.removeEventListener("visibilitychange", trigger);
     };
   }, []);
+
+  // Nur lesen, solange Wartung/Offline: Formulare, Speichern und Uploads sind gesperrt
+  const readonly = status === "maintenance" || status === "offline";
+  useEffect(() => {
+    if (!readonly) return;
+    return enableReadonly(
+      status === "offline"
+        ? "Du bist offline – Änderungen sind gerade nicht möglich."
+        : "Wegen Wartungsarbeiten sind Änderungen gerade nicht möglich.",
+    );
+  }, [readonly, status]);
 
   if (status === "ok") return null;
 

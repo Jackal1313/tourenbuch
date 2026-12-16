@@ -181,3 +181,13 @@
     @apply font-heading tracking-tight;
   }
 }
+
+/* Nur-Lesen-Modus bei Wartung/Offline (lib/readonly-guard.ts setzt data-readonly auf <html>):
+   Speichern-Buttons und Links zu Anlegen/Bearbeiten/Import ausgrauen; Filter (method="get") bleiben nutzbar. */
+html[data-readonly] form:not([method="get" i]) :is(button[type="submit"], button:not([type]), input[type="submit"]),
+html[data-readonly] a:is([href^="/tours/new"], [href^="/tours/add"], [href^="/tours/import"], [href^="/huts/new"], [href*="/edit"]),
+html[data-readonly] [data-write] {
+  pointer-events: none;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
