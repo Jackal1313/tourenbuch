@@ -165,6 +165,13 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Tailwind v4 setzt Buttons auf cursor:default zurueck. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select {
+    cursor: pointer;
+  }
   html {
     @apply font-sans;
   }
