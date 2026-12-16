@@ -56,7 +56,7 @@ test.describe("Listen", () => {
     expect((await beaPage.request.get(listUrl)).status()).toBe(404);
 
     // Teilen mit Bea
-    await page.getByRole("button", { name: "Teilen" }).click();
+    await page.getByRole("button", { name: "Teilen", exact: true }).click();
     const share = page.getByRole("dialog");
     await expect(share.getByText("Wer die Liste lesen darf, darf auch alle enthaltenen Touren lesen.")).toBeVisible();
     await share.getByRole("checkbox", { name: "Bea Berger" }).check();
@@ -72,7 +72,7 @@ test.describe("Listen", () => {
     await expect(beaPage).toHaveURL(listUrl);
     await expect(beaPage.getByRole("heading", { level: 1, name: "Herbstliste E2E" })).toBeVisible();
     await expect(beaPage.getByTestId("list-tour")).toHaveCount(3);
-    await expect(beaPage.getByRole("button", { name: "Teilen" })).toHaveCount(0);
+    await expect(beaPage.getByRole("button", { name: "Teilen", exact: true })).toHaveCount(0);
     await expect(beaPage.getByRole("button", { name: "Bearbeiten" })).toHaveCount(0);
     await expect(beaPage.getByRole("button", { name: "Löschen" })).toHaveCount(0);
     await expect(beaPage.getByLabel("Eigene Touren durchsuchen")).toHaveCount(0);
@@ -86,7 +86,7 @@ test.describe("Listen", () => {
     await expect(beaPage.getByRole("button", { name: "Zu Liste hinzufügen" })).toHaveCount(0);
 
     // Freigabe widerrufen
-    await page.getByRole("button", { name: "Teilen" }).click();
+    await page.getByRole("button", { name: "Teilen", exact: true }).click();
     await page.getByRole("dialog").getByRole("checkbox", { name: "Bea Berger" }).uncheck();
     await page.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -18,7 +18,7 @@ async function createLinkViaDialog(
   opts: { notes?: boolean; photos?: boolean; companions?: boolean; gpx?: boolean; expiry?: string } = {},
 ): Promise<string> {
   const dialog = page.getByRole("dialog");
-  if (!(await dialog.isVisible())) await page.getByRole("button", { name: "Teilen" }).click();
+  if (!(await dialog.isVisible())) await page.getByRole("button", { name: "Teilen", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Geheimer Link" })).toBeVisible();
   const set = async (label: string, on: boolean | undefined) => {
     if (on === undefined) return;
@@ -59,7 +59,7 @@ test.describe("Geheime Links", () => {
     const photoId = photoSrc!.match(/\/api\/photos\/([0-9a-f-]{36})/)![1]!;
 
     // Zu kleines/ungueltiges Ablaufdatum wird abgelehnt
-    await page.getByRole("button", { name: "Teilen" }).click();
+    await page.getByRole("button", { name: "Teilen", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("Notizen anzeigen")).toBeChecked();
     await expect(dialog.getByLabel("Fotos anzeigen")).toBeChecked();
@@ -95,7 +95,7 @@ test.describe("Geheime Links", () => {
     await expect(anon.page.locator(".maplibregl-canvas").first()).toBeVisible({ timeout: 30_000 });
     await expect(anon.page.getByRole("link", { name: "GPX herunterladen" })).toHaveCount(0);
     await expect(anon.page.getByRole("link", { name: "Bearbeiten" })).toHaveCount(0);
-    await expect(anon.page.getByRole("button", { name: "Teilen" })).toHaveCount(0);
+    await expect(anon.page.getByRole("button", { name: "Teilen", exact: true })).toHaveCount(0);
     await expect(anon.page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
     // nie E-Mail-Adressen oder die Tour-/Foto-IDs der App im Dokument
     const html = await anon.page.content();
@@ -151,7 +151,7 @@ test.describe("Geheime Links", () => {
 
     // Widerruf im Teilen-Dialog
     await page.goto(tourUrl);
-    await page.getByRole("button", { name: "Teilen" }).click();
+    await page.getByRole("button", { name: "Teilen", exact: true }).click();
     const row = page.getByRole("dialog").getByTestId("dialog-link-row").filter({ hasText: "Aktiv" });
     await expect(row).toHaveCount(1);
     await row.getByRole("button", { name: "Widerrufen" }).click();
@@ -235,7 +235,7 @@ test.describe("Geheime Links", () => {
 
     // Widerruf -> 404 fuer Liste und Tour
     await page.reload();
-    await page.getByRole("button", { name: "Teilen" }).click();
+    await page.getByRole("button", { name: "Teilen", exact: true }).click();
     await page.getByRole("dialog").getByTestId("dialog-link-row").first().getByRole("button", { name: "Widerrufen" }).click();
     await expect(page.getByRole("dialog").getByTestId("dialog-link-row").first()).toContainText("Widerrufen");
     expect((await anon.ctx.request.get(url)).status()).toBe(404);
