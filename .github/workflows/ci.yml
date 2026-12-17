@@ -21,8 +21,8 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://tourenbuch:tourenbuch@localhost:5432/tourenbuch_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -51,15 +51,15 @@ jobs:
       # Playwright-Config baut und startet die App selbst (Port 3100); Defaults aus tests/e2e/env.ts passen zu den Services.
       E2E_BUILD: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
