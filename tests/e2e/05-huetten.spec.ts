@@ -11,8 +11,12 @@ test("Hüttenbesuch im Katalog eintragen", async ({ adminPage: page }) => {
   const hutName = (await page.getByRole("heading", { level: 1 }).innerText()).trim();
 
   await expect(page.getByText("Noch kein Besuch eingetragen.")).toBeVisible();
-  await page.getByRole("button", { name: "Besuch eintragen" }).click();
   const dialog = page.getByRole("dialog");
+  // Klick kann vor der Hydration ins Leere gehen (Dialog oeffnet sich dann nie): Klick wiederholen, bis er offen ist.
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await page.getByRole("button", { name: "Besuch eintragen" }).click();
+    await expect(dialog).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await dialog.getByLabel("Datum").fill("15.07.2026");
   await expect(dialog.getByLabel("Saison")).toHaveValue("summer");
   await dialog.getByLabel("Nächte").fill("2");
