@@ -139,3 +139,19 @@ export const hutPatches = pgTable(
   },
   (t) => [uniqueIndex("hut_patches_ref_field_idx").on(t.hutRef, t.field)],
 );
+
+/** Abgelehnte Einkehr-/Uebernachtungsvorschlaege aus dem Track (je Huette, Tag/Nacht und Art). */
+export const hutStayDismissals = pgTable(
+  "hut_stay_dismissals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    hutRef: text("hut_ref").$type<HutRef>().notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    kind: hutStayKindEnum("kind").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("hut_stay_dismissals_user_ref_date_kind_idx").on(t.userId, t.hutRef, t.date, t.kind)],
+);

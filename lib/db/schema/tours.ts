@@ -219,6 +219,15 @@ export const tourTrackHuts = pgTable(
       .references(() => tours.id, { onDelete: "cascade" }),
     hutRef: text("hut_ref").$type<HutRef>().notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** Track beginnt/endet an der Huette (<= 150 m). */
+    atStart: boolean("at_start").notNull().default(false),
+    atEnd: boolean("at_end").notNull().default(false),
+    /** Kleinster Abstand Track-Huette in m; null = Altzeile (Zeit vor der Spalte, war <= 100 m). */
+    distM: integer("dist_m"),
+    /** Laengste Pause an der Huette in Sekunden (nur mit Zeitstempeln im Original-GPX). */
+    dwellS: integer("dwell_s"),
+    firstAt: timestamp("first_at", { withTimezone: true }),
+    lastAt: timestamp("last_at", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.tourId, t.hutRef] })],
 );
