@@ -12,7 +12,7 @@ import { parseGpx } from "../../gpx";
 import { hutSuggestionMode, type HutSuggestionMode } from "../../hut-suggestions";
 import { suggestSeason } from "../../hut-utils";
 import { getCatalogHut } from "../../huts";
-import { analyzeTrackStays, type StayPoint } from "../../hut-stays";
+import { analyzeTrackStays, stayDefaults, type StayPoint } from "../../hut-stays";
 import { getBlobStore } from "../../storage";
 import { HUT_STAY_KINDS, type HutRef, type HutStayKind, type LngLat, type TourStatus } from "../../types";
 import { db } from "../index";
@@ -164,6 +164,12 @@ export interface HutSuggestionItem {
   ele: number | null;
   /** Nur Modus "confirm": Art laut `tour_huts`. */
   kind?: HutStayKind;
+  /** Nur Modus "track": Vorbelegung aus den gespeicherten Track-Fakten (nichts ist vorausgewaehlt). */
+  defaultKind?: HutStayKind;
+  /** Vorbelegtes Besuchsdatum (ISO); null/fehlt = Tourdatum. */
+  defaultDate?: string | null;
+  /** Kurzer Hinweis, woraus die Vorbelegung stammt. */
+  hint?: string;
 }
 
 export interface HutSuggestionData {
@@ -188,9 +194,18 @@ async function loadOwnTour(userId: string, tourId: string) {
 
 type OwnTour = NonNullable<Awaited<ReturnType<typeof loadOwnTour>>>;
 
-async function storedTrackHutRefs(tourId: string, tx: Pick<typeof db, "select"> = db): Promise<HutRef[]> {
-  const rows = await tx.select({ hutRef: tourTrackHuts.hutRef }).from(tourTrackHuts).where(and(eq(tourTrackHuts.tourId, tourId), trackHutNear())).orderBy(asc(tourTrackHuts.sortOrder));
-  return rows.map((r) => r.hutRef);
+async function storedTrackHutRefs(tourId: string, tx: Pick<typeof db, "select"> = db) {
+  return tx
+    .select({
+      hutRef: tourTrackHuts.hutRef,
+      atStart: tourTrackHuts.atStart,
+      atEnd: tourTrackHuts.atEnd,
+      dwellS: tourTrackHuts.dwellS,
+      firstAt: tourTrackHuts.firstAt,
+    })
+    .from(tourTrackHuts)
+    .where(and(eq(tourTrackHuts.tourId, tourId), trackHutNear()))
+    .orderBy(asc(tourTrackHuts.sortOrder));
 }
 
 /** Maximaler Abstand Huette-Track fuer Vorschlaege (m). */
@@ -279,9 +294,14 @@ async function computeSuggestions(userId: string, t: OwnTour, tx: Pick<typeof db
   const base = { mode, tourDate: t.date ?? "", status: t.status };
   if (mode === "track") {
     if (t.trackHutsAt) {
-      const refs = await storedTrackHutRefs(t.id, tx);
-      const names = await resolveHutNames(userId, refs);
-      const items = refs.filter((r) => names.has(r)).map((r) => ({ ref: r, name: names.get(r)!, ele: getCatalogHut(r)?.ele ?? null }));
+      const stored = await storedTrackHutRefs(t.id, tx);
+      const names = await resolveHutNames(userId, stored.map((r) => r.hutRef));
+      const items: HutSuggestionItem[] = stored
+        .filter((r) => names.has(r.hutRef))
+        .map((r) => {
+          const d = stayDefaults({ atStart: r.atStart, atEnd: r.atEnd, dwellS: r.dwellS, firstAt: r.firstAt?.getTime() ?? null }, { date: t.date, endDate: t.endDate });
+          return { ref: r.hutRef, name: names.get(r.hutRef)!, ele: getCatalogHut(r.hutRef)?.ele ?? null, defaultKind: d.kind, defaultDate: d.date, hint: d.hint || undefined };
+        });
       return items.length ? { ...base, items } : null;
     }
     // Noch nicht gespeichert (Nachlauf offen): aus dem gespeicherten (vereinfachten) Track berechnet.

@@ -47,11 +47,12 @@ export function HutSuggestionsCard({ tourId, data }: { tourId: string; data: Hut
                       {h.name}
                       {h.ele ? <span className="text-sm font-normal text-muted-foreground tabular-nums">{h.ele} m</span> : null}
                     </label>
+                    {h.hint ? <p className="text-xs text-muted-foreground">{h.hint}</p> : null}
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {track ? (
                         <label className="space-y-1 text-xs text-muted-foreground">
                           Art
-                          <NativeSelect name={`kind:${h.ref}`} aria-label={`Art für ${h.name}`} defaultValue="stop">
+                          <NativeSelect name={`kind:${h.ref}`} aria-label={`Art für ${h.name}`} defaultValue={h.defaultKind ?? "stop"}>
                             {HUT_STAY_KINDS.map((k) => (
                               <option key={k} value={k}>
                                 {HUT_STAY_KIND_LABELS[k]}
@@ -65,7 +66,7 @@ export function HutSuggestionsCard({ tourId, data }: { tourId: string; data: Hut
                       {(!track || !isIdea) && (
                         <label className="space-y-1 text-xs text-muted-foreground">
                           Datum
-                          <DateInputDE name={`date:${h.ref}`} defaultValue={data.tourDate} aria-label={`Datum für ${h.name}`} />
+                          <DateInputDE name={`date:${h.ref}`} defaultValue={h.defaultDate ?? data.tourDate} aria-label={`Datum für ${h.name}`} />
                         </label>
                       )}
                     </div>

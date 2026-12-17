@@ -181,6 +181,35 @@ export const stayKey = (kind: HutStayKind, hutRef: string, date: string) => `${k
 const fmtTime = (ms: number) =>
   new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
 
+export interface StayDefaults {
+  kind: HutStayKind;
+  /** ISO-Datum oder null (= Tourdatum bzw. leer, wenn die Tour keins hat). */
+  date: string | null;
+  hint: string;
+}
+
+/**
+ * Vorbelegung fuer Art/Datum einer Huette am Track aus den gespeicherten Fakten einer EINZELNEN Tour
+ * (nur Vorschlag, nichts wird automatisch uebernommen). Ende an der Huette = Nacht am Endtag,
+ * Start = Nacht am Vortag, sonst Pause = Einkehr am Tag der Pause.
+ */
+export function stayDefaults(
+  fact: Pick<HutStayFact, "atStart" | "atEnd" | "dwellS" | "firstAt">,
+  tour: { date: string | null; endDate: string | null },
+): StayDefaults {
+  const end = tour.endDate ?? tour.date;
+  if (fact.atEnd) {
+    return { kind: "overnight", date: end, hint: fact.atStart ? "Tour startet und endet an der Hütte." : "Tour endet an der Hütte." };
+  }
+  if (fact.atStart) {
+    return { kind: "overnight", date: tour.date ? addDays(tour.date, -1) : null, hint: "Tour startet an der Hütte (Anreise am Vortag?)." };
+  }
+  if (fact.dwellS && fact.firstAt != null) {
+    return { kind: "stop", date: berlinDate(new Date(fact.firstAt)), hint: `Pause von ${Math.round(fact.dwellS / 60)} min.` };
+  }
+  return { kind: "stop", date: tour.date, hint: "" };
+}
+
 interface NightSource {
   tour: TourStayInput;
   role: "start" | "end" | "dwell";

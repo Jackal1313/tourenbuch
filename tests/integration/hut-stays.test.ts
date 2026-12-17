@@ -168,4 +168,16 @@ describe.skipIf(!TEST_DB)("Huetten-Aufenthalte aus dem Track (Integration)", () 
     const open = await m.th.listToursWithOpenHuts(u.a);
     expect(open.filter((t) => t.id === a || t.id === b)).toEqual([]);
   });
+  it("track-Modus belegt Art und Datum aus den gespeicherten Fakten vor (nichts uebernommen)", async () => {
+    const h = await m.huts.createCustomHut(u.a, { name: "Endhuette", lat: 50, lon: 50, ele: 1700, type: "hut", mountainRange: null, website: null, notes: null });
+    const ref = `custom:${h.id}` as import("@/lib/types").HutRef;
+    const end = await mkTour(u.a, { title: "Ende", date: "2026-10-10", endDate: "2026-10-11", track: [[50, 50.02], [50, 50.01], [50, 50.0005]] });
+    const s = await m.th.getHutSuggestions(u.a, end);
+    expect(s?.mode).toBe("track");
+    expect(s?.items.find((i) => i.ref === ref)).toMatchObject({ defaultKind: "overnight", defaultDate: "2026-10-11", hint: "Tour endet an der Hütte." });
+    expect(await m.db.db.select().from(m.schema.tourHuts).where(m.orm.eq(m.schema.tourHuts.tourId, end))).toHaveLength(0);
+    const start = await mkTour(u.a, { title: "Start", date: "2026-10-20", track: [[50, 50.0005], [50, 50.01], [50, 50.02]] });
+    const s2 = await m.th.getHutSuggestions(u.a, start);
+    expect(s2?.items.find((i) => i.ref === ref)).toMatchObject({ defaultKind: "overnight", defaultDate: "2026-10-19" });
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeTrackStays, buildStaySuggestions, removeJumps, stayKey, type StayPoint, type TourStayInput } from "@/lib/hut-stays";
+import { analyzeTrackStays, buildStaySuggestions, removeJumps, stayDefaults, stayKey, type StayPoint, type TourStayInput } from "@/lib/hut-stays";
 
 const M = 1 / 111195; // 1 m in Grad Breite
 const T0 = Date.UTC(2026, 6, 10, 6, 0, 0); // 10.7.2026 08:00 Berlin
@@ -162,5 +162,23 @@ describe("buildStaySuggestions", () => {
     const f = [fact("custom:h", { atEnd: true })];
     expect(buildStaySuggestions([tour("A", null, f)], [])).toEqual([]);
     expect(buildStaySuggestions([tour("A", null, f, { startedAt: T0 })], [])[0]!.date).toBe("2026-07-10");
+  });
+});
+
+describe("stayDefaults", () => {
+  const tour = { date: "2026-07-10", endDate: "2026-07-12" };
+  const f = { atStart: false, atEnd: false, dwellS: null, firstAt: null };
+  it("Ende an der Huette: Uebernachtung am Endtag", () => {
+    expect(stayDefaults({ ...f, atEnd: true }, tour)).toMatchObject({ kind: "overnight", date: "2026-07-12", hint: "Tour endet an der Hütte." });
+    expect(stayDefaults({ ...f, atEnd: true }, { date: "2026-07-10", endDate: null }).date).toBe("2026-07-10");
+  });
+  it("nur Start: Nacht am Vortag; Start und Ende: Endtag", () => {
+    expect(stayDefaults({ ...f, atStart: true }, tour)).toMatchObject({ kind: "overnight", date: "2026-07-09" });
+    expect(stayDefaults({ ...f, atStart: true, atEnd: true }, tour)).toMatchObject({ kind: "overnight", date: "2026-07-12" });
+  });
+  it("Pause: Einkehr am Pausentag; sonst Einkehr am Tourdatum", () => {
+    const firstAt = Date.UTC(2026, 6, 11, 10, 0, 0);
+    expect(stayDefaults({ ...f, dwellS: 42 * 60, firstAt }, tour)).toMatchObject({ kind: "stop", date: "2026-07-11", hint: "Pause von 42 min." });
+    expect(stayDefaults(f, tour)).toMatchObject({ kind: "stop", date: "2026-07-10", hint: "" });
   });
 });
