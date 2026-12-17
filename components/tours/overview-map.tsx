@@ -13,18 +13,18 @@ import { STYLE, type BaseLayer } from "./map-base";
 /** Statusfarben laut Farbthema: gemacht Latschengruen, Idee Alpengluehen. */
 const STATUS_COLOR: Record<TourStatus, string> = { done: "#1F4D3A", idea: "#E0684B" };
 const SRC = "tours";
+/** Startpunkte als eigene, geclusterte Quelle (Linien lassen sich nicht sinnvoll clustern). */
+const SRC_PTS = "tours-pts";
 
-function toGeoJson(tours: MapTour[]): GeoJSON.FeatureCollection {
-  return {
-    type: "FeatureCollection",
-    features: tours.flatMap((t): GeoJSON.Feature[] => {
-      const props = { id: t.id, status: t.status };
-      const feats: GeoJSON.Feature[] = [];
-      if (t.track.length >= 2) feats.push({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: t.track } });
-      if (t.start) feats.push({ type: "Feature", properties: props, geometry: { type: "Point", coordinates: t.start } });
-      return feats;
-    }),
-  };
+function toGeoJson(tours: MapTour[]): { lines: GeoJSON.FeatureCollection; points: GeoJSON.FeatureCollection } {
+  const lines: GeoJSON.Feature[] = [];
+  const points: GeoJSON.Feature[] = [];
+  for (const t of tours) {
+    const props = { id: t.id, status: t.status };
+    if (t.track.length >= 2) lines.push({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: t.track } });
+    if (t.start) points.push({ type: "Feature", properties: props, geometry: { type: "Point", coordinates: t.start } });
+  }
+  return { lines: { type: "FeatureCollection", features: lines }, points: { type: "FeatureCollection", features: points } };
 }
 
 /** Popup-Inhalt als DOM (kein innerHTML: Titel stammen von Nutzern). */
@@ -78,7 +78,24 @@ export function OverviewMap({ tours, hrefBase = "/tours" }: { tours: MapTour[]; 
       map.addSource(SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "tours-casing", type: "line", source: SRC, filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 6, "line-opacity": 0.8 } });
       map.addLayer({ id: "tours-line", type: "line", source: SRC, filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": 3.5 } });
-      map.addLayer({ id: "tours-start", type: "circle", source: SRC, filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 6, "circle-color": color, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+      map.addSource(SRC_PTS, { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterRadius: 40, clusterMaxZoom: 11 });
+      map.addLayer({
+        id: "tours-cluster",
+        type: "circle",
+        source: SRC_PTS,
+        filter: ["has", "point_count"],
+        paint: { "circle-color": "#5B6670", "circle-opacity": 0.75, "circle-radius": ["step", ["get", "point_count"], 12, 10, 16, 50, 21, 200, 27], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
+      });
+      map.addLayer({ id: "tours-start", type: "circle", source: SRC_PTS, filter: ["!", ["has", "point_count"]], paint: { "circle-radius": 6, "circle-color": color, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+      map.on("mouseenter", "tours-cluster", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "tours-cluster", () => (map.getCanvas().style.cursor = ""));
+      map.on("click", "tours-cluster", async (e) => {
+        const f = map.queryRenderedFeatures(e.point, { layers: ["tours-cluster"] })[0];
+        const id = f?.properties?.cluster_id as number | undefined;
+        if (id == null || f?.geometry.type !== "Point") return;
+        const zoom = await (map.getSource(SRC_PTS) as maplibregl.GeoJSONSource).getClusterExpansionZoom(id);
+        map.easeTo({ center: f.geometry.coordinates as [number, number], zoom });
+      });
       for (const layer of ["tours-line", "tours-start"]) {
         map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
@@ -105,7 +122,9 @@ export function OverviewMap({ tours, hrefBase = "/tours" }: { tours: MapTour[]; 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(toGeoJson(visible));
+    const gj = toGeoJson(visible);
+    (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData(gj.lines);
+    (map.getSource(SRC_PTS) as maplibregl.GeoJSONSource | undefined)?.setData(gj.points);
     if (fitted.current) return;
     const pts = visible.flatMap((t) => (t.track.length >= 2 ? t.track : t.start ? [t.start] : []));
     if (!pts.length) return;

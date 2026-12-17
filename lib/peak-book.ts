@@ -130,3 +130,28 @@ export function formatPeakLine(e: Pick<PeakBookEntry, "name" | "ele" | "ascents"
   const routes = e.routes.length ? `: ${e.routes.join(", ")}` : "";
   return `${e.name}${ele} – ${e.ascents}× bestiegen${routes}`;
 }
+
+/** Auswahl "Mindesthoehe" der nicht besuchten Gipfel (0 = keine Einschraenkung). */
+export const UNVISITED_MIN_ELES = [0, 1000, 1500, 2000, 2500, 3000, 3500] as const;
+export const DEFAULT_UNVISITED_MIN_ELE = 3000;
+
+/** Filter der nicht besuchten Gipfel aus URL-Parametern (Seite und Karten-API teilen sich das). */
+export function parseUnvisitedParams(get: (key: string) => string | null | undefined): { minEle: number; mainOnly: boolean; q: string } {
+  const minEle = Number(get("minEle"));
+  return {
+    minEle: (UNVISITED_MIN_ELES as readonly number[]).includes(minEle) ? minEle : DEFAULT_UNVISITED_MIN_ELE,
+    mainOnly: get("rank") !== "all",
+    q: (get("q") ?? "").trim().slice(0, 100),
+  };
+}
+
+/** Eigene Ideen je Gipfel (`peakKey` -> Tour-ID), fuer "Idee vorhanden". */
+export function buildIdeaIndex(rows: readonly { tourId: string; osmId: number | null; name: string }[]): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const r of rows) m.set(peakKey(r), r.tourId);
+  return m;
+}
+
+export function ideaTourIdFor(index: ReadonlyMap<string, string>, peak: { id: number; name: string }): string | null {
+  return index.get(`osm:${peak.id}`) ?? index.get(peakKey({ osmId: null, name: peak.name })) ?? null;
+}

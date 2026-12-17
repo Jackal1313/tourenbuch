@@ -10,15 +10,12 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
 import { formatDateDE } from "@/lib/dates";
 import { listOwnIdeaPeaks, listOwnPeakBookRows } from "@/lib/db/repos/stats";
-import { filterPeakBook, formatPeakLine, groupPeakBook, peakKey, PEAK_SORT_LABELS, PEAK_SORTS, parsePeakSort, sortPeakBook } from "@/lib/peak-book";
+import { buildIdeaIndex, filterPeakBook, formatPeakLine, groupPeakBook, ideaTourIdFor, parseUnvisitedParams, peakKey, UNVISITED_MIN_ELES, PEAK_SORT_LABELS, PEAK_SORTS, parsePeakSort, sortPeakBook } from "@/lib/peak-book";
 import { getPeakById, listUnvisitedPeaks, type UnvisitedPeak } from "@/lib/peaks";
 import { requireUser } from "@/lib/session";
 
-const MIN_ELES = [0, 1000, 1500, 2000, 2500, 3000, 3500] as const;
-const DEFAULT_MIN_ELE = 3000;
-/** Liste zeigt die hoechsten LIST_LIMIT, die Karte bis zu MAP_LIMIT nicht besuchte Gipfel. */
+/** Die Liste zeigt die hoechsten LIST_LIMIT nicht besuchten Gipfel; die Karte laedt alle (geclustert) per API. */
 const LIST_LIMIT = 200;
-const MAP_LIMIT = 3000;
 
 export const metadata: Metadata = { title: "Gipfelbuch" };
 
@@ -29,9 +26,7 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
   const q = (first(sp.q) ?? "").trim().slice(0, 100);
   const sort = parsePeakSort(first(sp.sort));
   const view = first(sp.view) === "unvisited" ? "unvisited" : "visited";
-  const minEleParam = Number(first(sp.minEle));
-  const minEle = (MIN_ELES as readonly number[]).includes(minEleParam) ? minEleParam : DEFAULT_MIN_ELE;
-  const mainOnly = first(sp.rank) !== "all";
+  const { minEle, mainOnly } = parseUnvisitedParams((k) => first(sp[k]));
 
   const [bookRows, ideaPeaks] = await Promise.all([listOwnPeakBookRows(user.id), view === "unvisited" ? listOwnIdeaPeaks(user.id) : Promise.resolve([])]);
   const book = groupPeakBook(bookRows);
@@ -54,22 +49,14 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
   // Nicht besucht
   const unvisited =
     view === "unvisited"
-      ? listUnvisitedPeaks({ visitedKeys: new Set(bookRows.map((r) => peakKey(r))), minEle, mainOnly, query: q, limit: MAP_LIMIT })
+      ? listUnvisitedPeaks({ visitedKeys: new Set(bookRows.map((r) => peakKey(r))), minEle, mainOnly, query: q, limit: LIST_LIMIT })
       : { peaks: [] as UnvisitedPeak[], total: 0 };
   // Idee vorhanden: ueber OSM-ID bzw. Namen eigener Ideen
-  const ideaBy = new Map<string, string>();
-  for (const i of ideaPeaks) ideaBy.set(peakKey(i), i.tourId);
-  const ideaFor = (p: UnvisitedPeak) => ideaBy.get(`osm:${p.id}`) ?? ideaBy.get(peakKey({ osmId: null, name: p.name })) ?? null;
+  const ideaIndex = buildIdeaIndex(ideaPeaks);
+  const ideaFor = (p: UnvisitedPeak) => ideaTourIdFor(ideaIndex, p);
   const subText = (p: UnvisitedPeak) => (p.rank.role === "sub" && p.rank.parent ? `Nebengipfel von ${p.rank.parent.name}` : null);
-  const unvisitedMap: MapPeak[] = unvisited.peaks.map((p) => ({
-    key: `osm:${p.id}`,
-    name: p.name,
-    ele: p.ele,
-    ascents: 0,
-    lat: p.lat,
-    lon: p.lon,
-    unvisited: { osmId: p.id, ideaTourId: ideaFor(p), sub: subText(p) },
-  }));
+  const mapParams = new URLSearchParams({ minEle: String(minEle), rank: mainOnly ? "main" : "all" });
+  if (q) mapParams.set("q", q);
 
   const tabs = [
     { id: "visited" as const, label: "Besucht", count: book.length },
@@ -115,7 +102,7 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
         ) : (
           <>
             <NativeSelect name="minEle" defaultValue={String(minEle)} aria-label="Mindesthöhe" className="h-9 w-auto min-w-32">
-              {MIN_ELES.map((m) => (
+              {UNVISITED_MIN_ELES.map((m) => (
                 <option key={m} value={m}>
                   {m === 0 ? "Alle Höhen" : `ab ${m} m`}
                 </option>
@@ -185,13 +172,13 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
             {unvisited.total} nicht besuchte Gipfel ({minEle ? `ab ${minEle} m` : "alle Höhen"}
             {mainOnly ? ", nur Hauptgipfel" : ""}){q ? ` mit „${q}“` : ""}
           </p>
-          {unvisitedMap.length > 0 && <PeakMapLoader peaks={unvisitedMap} />}
+          <PeakMapLoader peaks={[]} unvisitedUrl={`/api/peaks/unvisited?${mapParams}`} />
           {unvisited.peaks.length === 0 ? (
             <p className="text-sm text-muted-foreground">Keine Treffer.</p>
           ) : (
             <>
               <ul className="divide-y rounded-xl border bg-card">
-                {unvisited.peaks.slice(0, LIST_LIMIT).map((p) => {
+                {unvisited.peaks.map((p) => {
                   const idea = ideaFor(p);
                   return (
                     <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
@@ -210,8 +197,7 @@ export default async function PeaksPage({ searchParams }: { searchParams: Promis
               </ul>
               {unvisited.total > LIST_LIMIT && (
                 <p className="text-xs text-muted-foreground">
-                  Liste: die höchsten {LIST_LIMIT} von {unvisited.total}. Karte: {Math.min(unvisited.total, MAP_LIMIT)}
-                  {unvisited.total > MAP_LIMIT ? " (höchste)" : ""}. Mit Suche oder höherer Mindesthöhe eingrenzen.
+                  Liste: die höchsten {LIST_LIMIT} von {unvisited.total}. Die Karte zeigt alle (zusammengefasst, zum Aufteilen hineinzoomen). Mit Suche oder höherer Mindesthöhe eingrenzen.
                 </p>
               )}
             </>
