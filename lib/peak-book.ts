@@ -133,7 +133,7 @@ export function formatPeakLine(e: Pick<PeakBookEntry, "name" | "ele" | "ascents"
 
 /** Auswahl "Mindesthoehe" der nicht besuchten Gipfel (0 = keine Einschraenkung). */
 export const UNVISITED_MIN_ELES = [0, 1000, 1500, 2000, 2500, 3000, 3500] as const;
-export const DEFAULT_UNVISITED_MIN_ELE = 3000;
+export const DEFAULT_UNVISITED_MIN_ELE = 0;
 
 /** Filter der nicht besuchten Gipfel aus URL-Parametern (Seite und Karten-API teilen sich das). */
 export function parseUnvisitedParams(get: (key: string) => string | null | undefined): { minEle: number; mainOnly: boolean; q: string } {
