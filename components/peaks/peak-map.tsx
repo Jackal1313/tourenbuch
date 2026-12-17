@@ -19,8 +19,15 @@ export interface MapPeak {
   unvisited?: { osmId: number; ideaTourId: string | null; sub: string | null };
 }
 
-const SRC = "peaks";
+/** Ereignis der Liste: Karte auf einen nicht besuchten Gipfel zoomen (`detail` = OSM-ID). */
+export const PEAK_FOCUS_EVENT = "peak-focus";
+
+const VISITED = { src: "peaks-v", cluster: "peaks-v-cluster", point: "peaks-v-point" } as const;
+const UNVISITED = { src: "peaks-u", cluster: "peaks-u-cluster", point: "peaks-u-point" } as const;
 const COLOR = "#E0684B"; // Alpenglühen
+const GREY = "#8A9490";
+const CLUSTER_OPTS = { cluster: true, clusterRadius: 40, clusterMaxZoom: 11 } as const;
+const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 /** Popup als DOM (kein innerHTML: Namen koennen von Nutzern stammen). */
 function popupContent(p: MapPeak): HTMLElement {
@@ -44,21 +51,61 @@ function popupContent(p: MapPeak): HTMLElement {
   return root;
 }
 
-/** Karte der bestiegenen Gipfel (nur Gipfel mit bekannten Koordinaten aus dem OSM-Katalog). */
-export function PeakMap({ peaks: own, unvisitedUrl, className }: { peaks: MapPeak[]; /** API-URL der nicht besuchten Gipfel (werden im Browser geladen und geclustert). */ unvisitedUrl?: string; className?: string }) {
+const toGeoJson = (peaks: readonly MapPeak[]): GeoJSON.FeatureCollection => ({
+  type: "FeatureCollection",
+  features: peaks.map((p) => ({
+    type: "Feature",
+    properties: { key: p.key, ascents: p.ascents },
+    geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+  })),
+});
+
+function fit(map: maplibregl.Map, peaks: readonly MapPeak[]) {
+  if (!peaks.length) return;
+  const first: [number, number] = [peaks[0]!.lon, peaks[0]!.lat];
+  const b = peaks.reduce((acc, p) => acc.extend([p.lon, p.lat]), new maplibregl.LngLatBounds(first, first));
+  map.fitBounds(b, { padding: 40, maxZoom: 11, animate: false });
+}
+
+interface Props {
+  /** Besuchte Gipfel. */
+  peaks: MapPeak[];
+  /** API-URL der nicht besuchten Gipfel (erst beim Einschalten geladen, im Browser geclustert). */
+  unvisitedUrl?: string;
+  /** Nicht besuchte Gipfel einschalten (z. B. Reiter "Nicht besucht"); danach frei umschaltbar. */
+  showUnvisitedInitially?: boolean;
+  className?: string;
+}
+
+/** Karte der besuchten (orange) und optional der nicht besuchten (grau) Gipfel, je mit eigenen Clustern. */
+export function PeakMap({ peaks, unvisitedUrl, showUnvisitedInitially = false, className }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
-  const [extra, setExtra] = useState<MapPeak[]>([]);
-  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
-  const peaks = useMemo(() => (extra.length ? [...own, ...extra] : own), [own, extra]);
-  const peaksRef = useRef(peaks);
   const [base, setBase] = useState<BaseLayer>("topo");
   const [ready, setReady] = useState(false);
+  const [showUnvisited, setShowUnvisited] = useState(showUnvisitedInitially);
+  const [extra, setExtra] = useState<MapPeak[]>([]);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
 
-  // Nicht besuchte Gipfel nachladen (kompaktes JSON statt Seitendaten)
+  const focusRef = useRef<((id: number) => boolean) | null>(null);
+  const pendingFocus = useRef<number | null>(null);
+  const visitedRef = useRef(peaks);
+  const extraRef = useRef(extra);
   useEffect(() => {
-    if (!unvisitedUrl) return;
+    visitedRef.current = peaks;
+    extraRef.current = extra;
+  }, [peaks, extra]);
+
+  // Reiter "Nicht besucht" schaltet die Ebene ein
+  useEffect(() => {
+    if (showUnvisitedInitially) setShowUnvisited(true);
+  }, [showUnvisitedInitially]);
+
+  // Nicht besuchte Gipfel nachladen, nur solange die Ebene an ist (kompaktes JSON statt Seitendaten)
+  useEffect(() => {
+    if (!unvisitedUrl || !showUnvisited || loadedUrl === unvisitedUrl) return;
     const ctrl = new AbortController();
     setStatus("loading");
     fetch(unvisitedUrl, { signal: ctrl.signal })
@@ -75,17 +122,14 @@ export function PeakMap({ peaks: own, unvisitedUrl, className }: { peaks: MapPea
             unvisited: { osmId: id, ideaTourId: d.ideas[id] ?? null, sub: parent ? `Nebengipfel von ${parent}` : null },
           })),
         );
+        setLoadedUrl(unvisitedUrl);
         setStatus("idle");
       })
       .catch(() => {
         if (!ctrl.signal.aborted) setStatus("error");
       });
     return () => ctrl.abort();
-  }, [unvisitedUrl]);
-
-  useEffect(() => {
-    peaksRef.current = peaks;
-  }, [peaks]);
+  }, [unvisitedUrl, showUnvisited, loadedUrl]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -93,55 +137,84 @@ export function PeakMap({ peaks: own, unvisitedUrl, className }: { peaks: MapPea
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+
+    const showPopup = (p: MapPeak | undefined) => {
+      if (!p) return;
+      popupRef.current?.remove();
+      popupRef.current = new maplibregl.Popup({ closeButton: true, maxWidth: "260px" }).setLngLat([p.lon, p.lat]).setDOMContent(popupContent(p)).addTo(map);
+    };
+
     map.on("load", () => {
-      map.addSource(SRC, { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterRadius: 40, clusterMaxZoom: 11 });
-      map.addLayer({
-        id: "peaks-cluster",
-        type: "circle",
-        source: SRC,
-        filter: ["has", "point_count"],
-        paint: {
-          "circle-color": "#5B6670",
-          "circle-opacity": 0.75,
-          "circle-radius": ["step", ["get", "point_count"], 11, 10, 15, 50, 20, 300, 26, 2000, 32],
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 2,
-        },
-      });
-      map.addLayer({
-        id: "peaks-point",
-        type: "circle",
-        source: SRC,
-        filter: ["!", ["has", "point_count"]],
-        paint: {
-          "circle-color": ["case", ["get", "unvisited"], "#8A9490", COLOR],
-          "circle-radius": ["case", ["get", "unvisited"], 5, ["interpolate", ["linear"], ["get", "ascents"], 1, 6, 5, 10, 10, 14]],
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 2,
-        },
-      });
-      attachClusterLabels(map, SRC, "peaks-cluster");
-      for (const layer of ["peaks-cluster", "peaks-point"]) {
-        map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
-        map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
+      for (const [set, clusterColor, pointPaint, list] of [
+        [UNVISITED, "#5B6670", { "circle-color": GREY, "circle-radius": 5 }, extraRef],
+        [VISITED, "#B8472C", { "circle-color": COLOR, "circle-radius": ["interpolate", ["linear"], ["get", "ascents"], 1, 6, 5, 10, 10, 14] }, visitedRef],
+      ] as const) {
+        map.addSource(set.src, { type: "geojson", data: EMPTY, ...CLUSTER_OPTS });
+        map.addLayer({
+          id: set.cluster,
+          type: "circle",
+          source: set.src,
+          filter: ["has", "point_count"],
+          layout: { visibility: set === UNVISITED ? "none" : "visible" },
+          paint: {
+            "circle-color": clusterColor,
+            "circle-opacity": 0.78,
+            "circle-radius": ["step", ["get", "point_count"], 11, 10, 15, 50, 20, 300, 26, 2000, 32],
+            "circle-stroke-color": "#ffffff",
+            "circle-stroke-width": 2,
+          },
+        });
+        map.addLayer({
+          id: set.point,
+          type: "circle",
+          source: set.src,
+          filter: ["!", ["has", "point_count"]],
+          layout: { visibility: set === UNVISITED ? "none" : "visible" },
+          paint: { ...pointPaint, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } as maplibregl.CircleLayerSpecification["paint"],
+        });
+        attachClusterLabels(map, set.src, set.cluster);
+        for (const layer of [set.cluster, set.point]) {
+          map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
+          map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
+        }
+        map.on("click", set.cluster, async (e) => {
+          const f = map.queryRenderedFeatures(e.point, { layers: [set.cluster] })[0];
+          const id = f?.properties?.cluster_id as number | undefined;
+          if (id == null || f?.geometry.type !== "Point") return;
+          const zoom = await (map.getSource(set.src) as maplibregl.GeoJSONSource).getClusterExpansionZoom(id);
+          map.easeTo({ center: f.geometry.coordinates as [number, number], zoom });
+        });
+        map.on("click", set.point, (e) => {
+          const key = e.features?.[0]?.properties?.key as string | undefined;
+          showPopup(list.current.find((x) => x.key === key));
+        });
       }
-      map.on("click", "peaks-cluster", async (e) => {
-        const f = map.queryRenderedFeatures(e.point, { layers: ["peaks-cluster"] })[0];
-        const id = f?.properties?.cluster_id as number | undefined;
-        if (id == null || f?.geometry.type !== "Point") return;
-        const zoom = await (map.getSource(SRC) as maplibregl.GeoJSONSource).getClusterExpansionZoom(id);
-        map.easeTo({ center: f.geometry.coordinates as [number, number], zoom });
-      });
-      map.on("click", "peaks-point", (e) => {
-        const key = e.features?.[0]?.properties?.key as string | undefined;
-        const p = peaksRef.current.find((x) => x.key === key);
-        if (!p) return;
-        popupRef.current?.remove();
-        popupRef.current = new maplibregl.Popup({ closeButton: true, maxWidth: "260px" }).setLngLat([p.lon, p.lat]).setDOMContent(popupContent(p)).addTo(map);
-      });
       setReady(true);
     });
+
+    // "Auf Karte zeigen" in der Liste
+    focusRef.current = (id) => {
+      const p = extraRef.current.find((x) => x.unvisited?.osmId === id);
+      if (!p) return false;
+      const c = map.getCenter();
+      if (Math.abs(c.lng - p.lon) < 1e-4 && Math.abs(c.lat - p.lat) < 1e-4 && map.getZoom() >= 11.9) {
+        showPopup(p); // schon dort: kein Flug, also auch kein `moveend`
+      } else {
+        map.flyTo({ center: [p.lon, p.lat], zoom: 12 });
+        map.once("moveend", () => showPopup(p));
+      }
+      return true;
+    };
+    const onFocus = (e: Event) => {
+      const id = (e as CustomEvent<number>).detail;
+      // Ebene einschalten; sind die Gipfel noch nicht geladen, folgt der Zoom nach dem Laden
+      setShowUnvisited(true);
+      if (!focusRef.current?.(id)) pendingFocus.current = id;
+    };
+    window.addEventListener(PEAK_FOCUS_EVENT, onFocus);
+
     return () => {
+      window.removeEventListener(PEAK_FOCUS_EVENT, onFocus);
       popupRef.current?.remove();
       map.remove();
       mapRef.current = null;
@@ -149,24 +222,34 @@ export function PeakMap({ peaks: own, unvisitedUrl, className }: { peaks: MapPea
     };
   }, []);
 
+  // Besuchte Gipfel schreiben; Ausschnitt auf sie anpassen
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    (map.getSource(SRC) as maplibregl.GeoJSONSource | undefined)?.setData({
-      type: "FeatureCollection",
-      features: peaks.map((p) => ({
-        type: "Feature",
-        properties: { key: p.key, ascents: p.ascents, unvisited: Boolean(p.unvisited) },
-        geometry: { type: "Point", coordinates: [p.lon, p.lat] },
-      })),
-    });
-    if (!peaks.length) return;
-    const shown = peaks.filter((p) => !p.unvisited);
-    const fit = shown.length ? shown : peaks;
-    const first: [number, number] = [fit[0]!.lon, fit[0]!.lat];
-    const b = fit.reduce((acc, p) => acc.extend([p.lon, p.lat]), new maplibregl.LngLatBounds(first, first));
-    map.fitBounds(b, { padding: 40, maxZoom: 11, animate: false });
+    (map.getSource(VISITED.src) as maplibregl.GeoJSONSource | undefined)?.setData(toGeoJson(peaks));
+    fit(map, peaks);
   }, [peaks, ready]);
+
+  // Nicht besuchte Gipfel schreiben; ohne besuchte Gipfel darauf einpassen
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    (map.getSource(UNVISITED.src) as maplibregl.GeoJSONSource | undefined)?.setData(toGeoJson(extra));
+    if (pendingFocus.current != null && extra.length) {
+      const id = pendingFocus.current;
+      pendingFocus.current = null;
+      // extraRef wird im selben Render per Effekt gesetzt; Aufruf daher nach dem Setzen
+      setTimeout(() => focusRef.current?.(id), 0);
+    } else if (!visitedRef.current.length) fit(map, extra);
+  }, [extra, ready]);
+
+  // Ebene ein-/ausblenden
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    for (const id of [UNVISITED.cluster, UNVISITED.point]) map.setLayoutProperty(id, "visibility", showUnvisited ? "visible" : "none");
+    if (!showUnvisited) popupRef.current?.remove();
+  }, [showUnvisited, ready]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -179,28 +262,46 @@ export function PeakMap({ peaks: own, unvisitedUrl, className }: { peaks: MapPea
     else map.once("load", apply);
   }, [base]);
 
+  const count = useMemo(() => (loadedUrl && showUnvisited ? extra.length : null), [loadedUrl, showUnvisited, extra.length]);
+
   return (
-    <div className={cn("relative overflow-hidden rounded-xl border", className)}>
+    <div id="peak-map" className={cn("relative overflow-hidden rounded-xl border", className)}>
       <div ref={container} className="h-[45vh] min-h-64 w-full" data-testid="peak-map" />
-      <div className="absolute top-2 left-2 z-10 inline-flex overflow-hidden rounded-lg border bg-card/95 text-xs shadow" role="group" aria-label="Kartenebene">
-        {(
-          [
-            ["topo", "Topo"],
-            ["osm", "Straßen"],
-          ] as const
-        ).map(([id, label]) => (
+      <div className="absolute top-2 left-2 z-10 flex flex-wrap items-center gap-2">
+        <div className="inline-flex overflow-hidden rounded-lg border bg-card/95 text-xs shadow" role="group" aria-label="Kartenebene">
+          {(
+            [
+              ["topo", "Topo"],
+              ["osm", "Straßen"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={base === id}
+              onClick={() => setBase(id)}
+              className={cn("min-h-8 px-2.5 py-1.5 font-medium", base === id ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {unvisitedUrl && (
           <button
-            key={id}
             type="button"
-            aria-pressed={base === id}
-            onClick={() => setBase(id)}
-            className={cn("min-h-8 px-2.5 py-1.5 font-medium", base === id ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+            aria-pressed={showUnvisited}
+            onClick={() => setShowUnvisited((v) => !v)}
+            className={cn(
+              "inline-flex min-h-8 items-center gap-1.5 rounded-lg border bg-card/95 px-2.5 py-1.5 text-xs font-medium shadow focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              !showUnvisited && "text-muted-foreground",
+            )}
           >
-            {label}
+            <span className="size-2.5 rounded-full" style={{ background: GREY }} aria-hidden />
+            Nicht besuchte{count != null ? ` (${count})` : ""}
           </button>
-        ))}
+        )}
       </div>
-      {status !== "idle" && (
+      {showUnvisited && status !== "idle" && (
         <p role="status" className="absolute right-12 bottom-6 z-10 rounded-lg border bg-card/95 px-2.5 py-1.5 text-xs shadow">
           {status === "loading" ? "Gipfel werden geladen …" : "Gipfel konnten nicht geladen werden."}
         </p>
