@@ -33,7 +33,9 @@ jobs:
           cache: npm
       # Runner hat 512 MB: Dev-Tools ohne Bedarf (Playwright-Browser werden bei npm ci nicht geladen) bleiben aussen vor,
       # Skripte werden uebersprungen. Optionale Pakete bleiben drin, weil tsx (esbuild) seine native Binaerdatei darueber bekommt.
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      # Nur Produktionsabhaengigkeiten: der volle Baum (eslint 10 + eslint-config-next, ERESOLVE-Aufloesung) wurde auf dem
+      # 512-MB-Runner vom OOM-Killer beendet (exit 137, 17.12.). tsx kommt per npx (Version = devDependency in package.json).
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
         env:
           NODE_OPTIONS: --max-old-space-size=384
-      - run: npm run parser:canary
+      - run: npx --yes tsx@4.23.16 --conditions=react-server scripts/parser-canary.ts
