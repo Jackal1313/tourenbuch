@@ -69,6 +69,8 @@ describe("bergfex-Importer", () => {
     expect(r.importerId).toBe("bergfex");
     expect(r.warnings).toEqual([]);
     await expect(bergfex.parse(new URL(DE), fakeFetch({}))).rejects.toMatchObject({ code: "http_error" });
-    await expect(bergfex.parse(new URL(DE), fakeFetch({ [DE]: { status: 403, body: "" } }))).rejects.toMatchObject({ code: "http_error" });
+    await expect(bergfex.parse(new URL(DE), fakeFetch({ [DE]: { status: 403, body: "" } }))).rejects.toMatchObject({ code: "blocked_by_site" });
+    const challenge = "<!DOCTYPE html><html><head><title>Just a moment...</title></head><body></body></html>";
+    await expect(bergfex.parse(new URL(DE), fakeFetch({ [DE]: { status: 403, body: challenge } }))).rejects.toMatchObject({ code: "blocked_by_site" });
   });
 });

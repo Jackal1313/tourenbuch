@@ -22,7 +22,7 @@ const noSleep = async () => {};
 describe("Parser-Canary", () => {
   it("urls.json ist gueltig und deckt alle Parser ausser den sperrenden Seiten ab", () => {
     const entries = parseCanaryConfig(JSON.parse(readFileSync(join(process.cwd(), "tests", "canary", "urls.json"), "utf8")));
-    expect(new Set(entries.map((e) => e.parser))).toEqual(new Set(["komoot", "bergfex", "bergsteigen", "bergtour-online", "hoehenrausch", "tourentipp"]));
+    expect(new Set(entries.map((e) => e.parser))).toEqual(new Set(["komoot", "bergsteigen", "bergtour-online", "hoehenrausch", "tourentipp"]));
   });
 
   it("parseCanaryConfig lehnt kaputte Eintraege ab", () => {

@@ -1,0 +1,13 @@
+# Cloudflare-Worker "tourenbuch-jobs": ruft alle 15 min POST /api/jobs/run der App auf
+# (ersetzt den unzuverlaessigen GitHub-Schedule von jobs.yml). Doku: README.md in diesem Ordner.
+name = "tourenbuch-jobs"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+APP_URL = "https://tourenbuch.tmodenbach.de"
+# Secret (nicht hier eintragen): JOBS_SECRET  ->  npx wrangler secret put JOBS_SECRET

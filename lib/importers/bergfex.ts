@@ -8,12 +8,14 @@
  * (`matcher-icon peak|alpine_hut`), Bewertung Technik/Kondition als "n / 6", OpenGraph-Bild.
  * Zahlenformat: deutsch 1.234,5; englische Seiten (Etikett "Distance", z. B. bergfex.com) 1,234.5.
  *
+ * bergfex sperrt automatische Abrufe per Cloudflare-Pruefseite (HTTP 403, "Just a moment..."): `fetchSitePage` meldet das als
+ * `blocked_by_site` und umgeht es nicht (Stand 17.12.2026 auch vom Server aus).
  * Der GPX-Download ist auf bergfex Registrierten vorbehalten (Anmelde-Dialog): er wird NICHT abgerufen.
  * Die Tour hat deshalb nur Kennzahlen, keinen Track; die Startposition steht nicht auf der Seite.
  */
 import type { ImportedTour, Importer, TourType } from "../types";
 import { ImportError } from "./errors";
-import { fetchPage } from "./fetch-page";
+import { fetchSitePage } from "./site-fetch";
 import { absoluteUrl, getOpenGraph, loadHtml, mapDifficulty, mapTourType, parseDuration, parseGermanNumber, type Doc } from "./html";
 
 const clean = (s: string | undefined | null) => (s ?? "").replace(/\s+/g, " ").trim();
@@ -75,7 +77,7 @@ export const bergfex: Importer = {
   async parse(url, fetchFn) {
     const ref = parseBergfexUrl(url);
     if (!ref) throw new ImportError("unsupported", "Das ist kein bergfex-Tourlink.");
-    const page = await fetchPage(fetchFn, url);
+    const page = await fetchSitePage(fetchFn, url);
     const doc = loadHtml(page.text());
     const pageUrl = new URL(page.url);
     // `<html lang>` ist unzuverlaessig (englische Seiten tragen "de"); englisch erkennt man am Kennzahl-Etikett "Distance".
