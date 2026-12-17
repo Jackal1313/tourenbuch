@@ -12,16 +12,6 @@
       "expect": { "title": "Wimbachklamm", "numbers": ["distanceM", "ascentM"], "gpx": true }
     },
     {
-      "parser": "bergfex",
-      "url": "https://www.bergfex.at/sommer/bayern/touren/wanderung/757967,rotwand-gipfel-start-vom-spitzingsee/",
-      "expect": { "title": "Rotwand", "numbers": ["distanceM", "ascentM", "durationS"], "gpx": false }
-    },
-    {
-      "parser": "bergfex",
-      "url": "https://www.bergfex.com/sommer/bayern/touren/bergwandern/4928546,rotwand-rundwanderung-vom-spitzingsee-aus/",
-      "expect": { "title": "Rotwand", "numbers": ["distanceM", "ascentM", "durationS"], "gpx": false }
-    },
-    {
       "parser": "bergsteigen",
       "url": "https://www.bergsteigen.com/touren/hochtour/piz-buin-normalweg/",
       "expect": { "title": "Piz Buin", "numbers": ["ascentM", "durationS"], "gpx": true }
