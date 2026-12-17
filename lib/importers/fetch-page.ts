@@ -27,6 +27,7 @@ export async function fetchPage(fetchFn: typeof fetch, url: string | URL, init?:
 
 /** Antwort -> `Page`; wirft bei Fehlerstatus eine deutsche `ImportError`. */
 export async function pageFromResponse(res: Response, url: string | URL): Promise<Page> {
+  if (!res.ok) await logHttpError(res, url);
   if (res.status === 404 || res.status === 410) throw new ImportError("http_error", "Die Seite wurde nicht gefunden (404).");
   if (res.status === 401 || res.status === 403) throw new ImportError("http_error", "Die Seite erlaubt keinen automatischen Abruf oder verlangt eine Anmeldung.");
   if (res.status === 429) throw new ImportError("http_error", "Die Seite blockiert gerade weitere Abrufe (zu viele Anfragen). Bitte später erneut versuchen.");
@@ -62,5 +63,20 @@ function decodeBody(buf: ArrayBuffer, contentType: string): string {
     return new TextDecoder(charset ?? "utf-8").decode(buf);
   } catch {
     return new TextDecoder("utf-8").decode(buf);
+  }
+}
+
+/** Diagnose bei Fehlerstatus (z. B. Bot-Sperre): Status, Host, ausgewaehlte Header und Textanfang - ohne Query-String, ohne Cookies. */
+async function logHttpError(res: Response, url: string | URL): Promise<void> {
+  try {
+    const u = new URL(url.toString());
+    const h = (n: string) => res.headers.get(n) ?? "-";
+    const body = (await res.clone().text()).replace(/\s+/g, " ").trim().slice(0, 200);
+    console.warn(
+      `[importer] HTTP ${res.status} von ${u.host}${u.pathname}: server=${h("server")} cf-ray=${h("cf-ray")} content-type=${h("content-type")} ` +
+        `www-authenticate=${h("www-authenticate")} location=${h("location")} retry-after=${h("retry-after")} body="${body}"`,
+    );
+  } catch {
+    /* Diagnose darf den Import nie zusaetzlich scheitern lassen */
   }
 }
