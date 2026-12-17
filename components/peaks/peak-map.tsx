@@ -93,6 +93,7 @@ export function PeakMap({ peaks, unvisitedUrl, showUnvisitedInitially = false, c
 
   const focusRef = useRef<((id: number) => boolean) | null>(null);
   const pendingFocus = useRef<number | null>(null);
+  const fitted = useRef(false);
   const visitedRef = useRef(peaks);
   const extraRef = useRef(extra);
   useEffect(() => {
@@ -229,7 +230,11 @@ export function PeakMap({ peaks, unvisitedUrl, showUnvisitedInitially = false, c
     const map = mapRef.current;
     if (!map || !ready) return;
     (map.getSource(VISITED.src) as maplibregl.GeoJSONSource | undefined)?.setData(toGeoJson(peaks));
-    fit(map, peaks);
+    // Ausschnitt nur einmal einpassen: nach Filteraenderungen bleibt die Ansicht stehen
+    if (!fitted.current && peaks.length) {
+      fitted.current = true;
+      fit(map, peaks);
+    }
   }, [peaks, ready]);
 
   // Nicht besuchte Gipfel schreiben; ohne besuchte Gipfel darauf einpassen
@@ -237,12 +242,16 @@ export function PeakMap({ peaks, unvisitedUrl, showUnvisitedInitially = false, c
     const map = mapRef.current;
     if (!map || !ready) return;
     (map.getSource(UNVISITED.src) as maplibregl.GeoJSONSource | undefined)?.setData(toGeoJson(extra));
+    if (!fitted.current && !visitedRef.current.length && extra.length && pendingFocus.current == null) {
+      fitted.current = true;
+      fit(map, extra);
+    }
     if (pendingFocus.current != null && extra.length) {
       const id = pendingFocus.current;
       pendingFocus.current = null;
       // extraRef wird im selben Render per Effekt gesetzt; Aufruf daher nach dem Setzen
       setTimeout(() => focusRef.current?.(id), 0);
-    } else if (!visitedRef.current.length) fit(map, extra);
+    }
   }, [extra, ready]);
 
   // Ebene ein-/ausblenden

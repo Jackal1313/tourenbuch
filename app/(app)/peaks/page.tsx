@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MountainIcon, SearchIcon } from "lucide-react";
+import { MountainIcon } from "lucide-react";
+import { PeakFilterForm } from "@/components/peaks/peak-filter-form";
 import { FocusPeakButton } from "@/components/peaks/focus-peak-button";
 import { EvaluationTabs } from "@/components/stats/evaluation-tabs";
 import { PeakMapLoader } from "@/components/peaks/peak-map-loader";
 import type { MapPeak } from "@/components/peaks/peak-map";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
 import { formatDateDE } from "@/lib/dates";
 import { listOwnIdeaPeaks, listOwnPeakBookRows } from "@/lib/db/repos/stats";
@@ -19,9 +18,6 @@ import {
   ideaTourIdFor,
   parseUnvisitedParams,
   peakKey,
-  UNVISITED_MIN_ELES,
-  PEAK_SORT_LABELS,
-  PEAK_SORTS,
   parsePeakSort,
   sortPeakBook,
 } from "@/lib/peak-book";
@@ -119,63 +115,7 @@ export default async function PeaksPage({
       <h1 className="text-3xl font-semibold">Auswertung</h1>
       <EvaluationTabs active="/peaks" />
 
-      <form action="/peaks" method="get" className="flex flex-wrap gap-2">
-        {view === "unvisited" && (
-          <input type="hidden" name="view" value="unvisited" />
-        )}
-        <div className="relative min-w-48 flex-1">
-          <SearchIcon
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Gipfel oder Route suchen"
-            aria-label="Suche"
-            className="h-9 pl-8"
-          />
-        </div>
-        {view === "visited" && (
-          <NativeSelect
-            name="sort"
-            defaultValue={sort}
-            aria-label="Sortierung"
-            className="h-9 w-auto min-w-40"
-          >
-            {PEAK_SORTS.map((s) => (
-              <option key={s} value={s}>
-                Sortiert nach: {PEAK_SORT_LABELS[s]}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
-        <NativeSelect
-          name="minEle"
-          defaultValue={String(minEle)}
-          aria-label="Mindesthöhe nicht besuchter Gipfel"
-          className="h-9 w-auto min-w-32"
-        >
-          {UNVISITED_MIN_ELES.map((m) => (
-            <option key={m} value={m}>
-              {m === 0 ? "Alle Höhen" : `ab ${m} m`}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          name="rank"
-          defaultValue={mainOnly ? "main" : "all"}
-          aria-label="Haupt- und Nebengipfel"
-          className="h-9 w-auto min-w-40"
-        >
-          <option value="main">Nur Hauptgipfel</option>
-          <option value="all">Auch Nebengipfel</option>
-        </NativeSelect>
-        <Button type="submit" size="lg">
-          Anwenden
-        </Button>
-      </form>
+      <PeakFilterForm view={view} q={q} sort={sort} minEle={minEle} mainOnly={mainOnly} />
 
       <PeakMapLoader
         peaks={visitedMap}
