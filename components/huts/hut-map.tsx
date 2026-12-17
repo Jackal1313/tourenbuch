@@ -5,6 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { refToSlug } from "@/lib/hut-utils";
 import { cn } from "@/lib/utils";
+import { attachClusterLabels } from "@/components/tours/cluster-labels";
 import { STYLE, type BaseLayer } from "@/components/tours/map-base";
 
 /** Kartenpunkt einer Huette (kompakt, damit auch tausende Punkte schnell uebertragen werden). */
@@ -101,6 +102,7 @@ export function HutMap({ huts, single = false, className }: Props) {
           "circle-stroke-width": 2,
         },
       });
+      if (!single) attachClusterLabels(map, SRC, "huts-cluster");
       for (const layer of ["huts-cluster", "huts-point"]) {
         map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { attachClusterLabels } from "@/components/tours/cluster-labels";
 import { STYLE, type BaseLayer } from "@/components/tours/map-base";
 import type { UnvisitedMapData } from "@/app/api/peaks/unvisited/route";
 import { cn } from "@/lib/utils";
@@ -119,6 +120,7 @@ export function PeakMap({ peaks: own, unvisitedUrl, className }: { peaks: MapPea
           "circle-stroke-width": 2,
         },
       });
+      attachClusterLabels(map, SRC, "peaks-cluster");
       for (const layer of ["peaks-cluster", "peaks-point"]) {
         map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));

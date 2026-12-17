@@ -8,6 +8,7 @@ import { formatDateDE } from "@/lib/dates";
 import { TOUR_ABORTED_LABEL, TOUR_STATUS_LABELS, TOUR_TYPE_LABELS } from "@/lib/labels";
 import { TOUR_STATUSES, type TourStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { attachClusterLabels } from "./cluster-labels";
 import { STYLE, type BaseLayer } from "./map-base";
 
 /** Statusfarben laut Farbthema: gemacht Latschengruen, Idee Alpengluehen. */
@@ -87,6 +88,7 @@ export function OverviewMap({ tours, hrefBase = "/tours" }: { tours: MapTour[]; 
         paint: { "circle-color": "#5B6670", "circle-opacity": 0.75, "circle-radius": ["step", ["get", "point_count"], 12, 10, 16, 50, 21, 200, 27], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
       });
       map.addLayer({ id: "tours-start", type: "circle", source: SRC_PTS, filter: ["!", ["has", "point_count"]], paint: { "circle-radius": 6, "circle-color": color, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+      attachClusterLabels(map, SRC_PTS, "tours-cluster");
       map.on("mouseenter", "tours-cluster", () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", "tours-cluster", () => (map.getCanvas().style.cursor = ""));
       map.on("click", "tours-cluster", async (e) => {
