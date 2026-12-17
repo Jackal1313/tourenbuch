@@ -87,7 +87,9 @@ export function PeakMap({ peaks, unvisitedUrl, showUnvisitedInitially = false, c
   const [showUnvisited, setShowUnvisited] = useState(showUnvisitedInitially);
   const [extra, setExtra] = useState<MapPeak[]>([]);
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
-  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = failedUrl != null && failedUrl === unvisitedUrl;
+  const loading = showUnvisited && unvisitedUrl != null && loadedUrl !== unvisitedUrl && !failed;
 
   const focusRef = useRef<((id: number) => boolean) | null>(null);
   const pendingFocus = useRef<number | null>(null);
@@ -98,16 +100,17 @@ export function PeakMap({ peaks, unvisitedUrl, showUnvisitedInitially = false, c
     extraRef.current = extra;
   }, [peaks, extra]);
 
-  // Reiter "Nicht besucht" schaltet die Ebene ein
-  useEffect(() => {
+  // Reiter "Nicht besucht" schaltet die Ebene ein (State beim Rendern angleichen, kein Effekt noetig)
+  const [prevInitially, setPrevInitially] = useState(showUnvisitedInitially);
+  if (prevInitially !== showUnvisitedInitially) {
+    setPrevInitially(showUnvisitedInitially);
     if (showUnvisitedInitially) setShowUnvisited(true);
-  }, [showUnvisitedInitially]);
+  }
 
   // Nicht besuchte Gipfel nachladen, nur solange die Ebene an ist (kompaktes JSON statt Seitendaten)
   useEffect(() => {
-    if (!unvisitedUrl || !showUnvisited || loadedUrl === unvisitedUrl) return;
+    if (!unvisitedUrl || !showUnvisited || loadedUrl === unvisitedUrl || failedUrl === unvisitedUrl) return;
     const ctrl = new AbortController();
-    setStatus("loading");
     fetch(unvisitedUrl, { signal: ctrl.signal })
       .then((r) => (r.ok ? (r.json() as Promise<UnvisitedMapData>) : Promise.reject(new Error(String(r.status)))))
       .then((d) => {
@@ -123,13 +126,12 @@ export function PeakMap({ peaks, unvisitedUrl, showUnvisitedInitially = false, c
           })),
         );
         setLoadedUrl(unvisitedUrl);
-        setStatus("idle");
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setStatus("error");
+        if (!ctrl.signal.aborted) setFailedUrl(unvisitedUrl);
       });
     return () => ctrl.abort();
-  }, [unvisitedUrl, showUnvisited, loadedUrl]);
+  }, [unvisitedUrl, showUnvisited, loadedUrl, failedUrl]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -301,9 +303,9 @@ export function PeakMap({ peaks, unvisitedUrl, showUnvisitedInitially = false, c
           </button>
         )}
       </div>
-      {showUnvisited && status !== "idle" && (
+      {showUnvisited && (loading || failed) && (
         <p role="status" className="absolute right-12 bottom-6 z-10 rounded-lg border bg-card/95 px-2.5 py-1.5 text-xs shadow">
-          {status === "loading" ? "Gipfel werden geladen …" : "Gipfel konnten nicht geladen werden."}
+          {failed ? "Gipfel konnten nicht geladen werden." : "Gipfel werden geladen …"}
         </p>
       )}
     </div>
