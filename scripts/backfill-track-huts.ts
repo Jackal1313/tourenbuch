@@ -2,6 +2,9 @@
  * Nachlauf: Huetten am Track (<= 100 m) fuer alle vorhandenen Touren mit Track berechnen und in
  * `tour_track_huts` speichern. Idempotent; ohne Argument nur Touren ohne Ergebnis (`track_huts_at` leer),
  * mit `--all` alle Touren neu (z. B. nach Katalog-Update).
+ * Ladefehler des Original-GPX (z. B. S3/TLS) zaehlen als Fehler der Tour (Zeilen bleiben unveraendert,
+ * Exit-Code 1), es wird nicht still auf den Track ohne Zeitstempel zurueckgefallen. Laeuft S3 vom lokalen
+ * Rechner nicht, stattdessen serverseitig: `npm run backfill:track-huts:enqueue` (siehe dort).
  * Nutzung: `npm run backfill:track-huts` (liest .env.local / .env), gegen Supabase:
  *   `ENV_FILE=.env.supabase.local npm run backfill:track-huts`
  */
@@ -24,7 +27,7 @@ async function main() {
     let failed = 0;
     for (const [i, t] of rows.entries()) {
       try {
-        const n = await refreshTrackHuts(t.ownerId, t.id, t.track);
+        const n = await refreshTrackHuts(t.ownerId, t.id, t.track, undefined, { strict: true });
         if (n > 0) withHuts++;
       } catch (err) {
         failed++;

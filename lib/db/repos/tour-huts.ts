@@ -217,18 +217,25 @@ const trackHutNear = () => or(isNull(tourTrackHuts.distM), lte(tourTrackHuts.dis
 /** Maximaler Abstand fuer Kandidaten bei der Auswertung von Start/Ende/Pausen (m). */
 const STAY_CANDIDATE_DIST_M = 150;
 
-/** Punkte (mit Zeit) aus dem Original-GPX der Tour; null bei fehlendem Blob oder Parsefehler. */
+/**
+ * Punkte (mit Zeit) aus dem Original-GPX der Tour. null = es gibt kein Original (kein gpxKey, Blob nicht
+ * vorhanden, weniger als 2 Punkte); echte Fehler (DB, Blob-Speicher/S3, Entpacken, Parsen) werfen.
+ */
 async function loadOriginalPoints(tourId: string): Promise<StayPoint[] | null> {
-  try {
-    const [row] = await db.select({ gpxKey: tours.gpxKey }).from(tours).where(eq(tours.id, tourId)).limit(1);
-    if (!row?.gpxKey) return null;
-    const bytes = await getBlobStore().get(row.gpxKey);
-    if (!bytes) return null;
-    const parsed = parseGpx(strFromU8(gunzipSync(bytes)));
-    return parsed.points.length >= 2 ? parsed.points.map((p) => ({ lat: p.lat, lon: p.lon, time: p.time })) : null;
-  } catch {
-    return null;
-  }
+  const [row] = await db.select({ gpxKey: tours.gpxKey }).from(tours).where(eq(tours.id, tourId)).limit(1);
+  if (!row?.gpxKey) return null;
+  const bytes = await getBlobStore().get(row.gpxKey);
+  if (!bytes) return null;
+  const parsed = parseGpx(strFromU8(gunzipSync(bytes)));
+  return parsed.points.length >= 2 ? parsed.points.map((p) => ({ lat: p.lat, lon: p.lon, time: p.time })) : null;
+}
+
+export interface RefreshTrackHutsOptions {
+  /**
+   * Ein echter Fehler beim Laden des Original-GPX wirft (vorhandene Zeilen bleiben unveraendert), statt
+   * lautlos auf den vereinfachten Track ohne Zeitstempel zurueckzufallen. Fuer Nachlauf/Backfill.
+   */
+  strict?: boolean;
 }
 
 /**
@@ -243,11 +250,20 @@ export async function refreshTrackHuts(
   tourId: string,
   track: readonly LngLat[] | null | undefined,
   points?: StayPoint[],
+  opts: RefreshTrackHutsOptions = {},
 ): Promise<number> {
   const rows: (typeof tourTrackHuts.$inferInsert)[] = [];
   if (track && track.length >= 2) {
-    const pts: StayPoint[] =
-      points && points.length >= 2 ? points : ((await loadOriginalPoints(tourId)) ?? track.map(([lon, lat]) => ({ lat, lon })));
+    let original: StayPoint[] | null = null;
+    if (!(points && points.length >= 2)) {
+      try {
+        original = await loadOriginalPoints(tourId);
+      } catch (err) {
+        if (opts.strict) throw err;
+        console.warn(`refreshTrackHuts: Original-GPX von Tour ${tourId} nicht lesbar, Fallback auf vereinfachten Track ohne Zeitstempel:`, err instanceof Error ? err.message : err);
+      }
+    }
+    const pts: StayPoint[] = points && points.length >= 2 ? points : (original ?? track.map(([lon, lat]) => ({ lat, lon })));
     const views = await suggestHutViewsNearTrack(userId, pts, STAY_CANDIDATE_DIST_M);
     const seen = new Set<string>();
     const huts = views.filter((v) => (seen.has(v.ref) ? false : (seen.add(v.ref), true))).map((v) => ({ ref: v.ref, lat: v.lat, lon: v.lon }));
