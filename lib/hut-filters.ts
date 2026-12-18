@@ -5,10 +5,14 @@
 import { BOOKING_KINDS, type BookingKind, type HutView } from "./hut-utils";
 import { HUT_STAY_KINDS, SEASONS, type HutStayKind, type Season } from "./types";
 
+/** Standard ohne URL-Parameter: nur besuchte Huetten. "all" ist die explizite Wahl "besucht und unbesucht". */
+export const HUT_VISITED_DEFAULT = "yes";
+
 export interface HutFilters {
   /** Namenssuche (ohne Umlaut-/Akzentempfindlichkeit). */
   q?: string;
-  visited?: "yes" | "no";
+  /** Immer gesetzt; fehlt der Parameter in der URL, gilt HUT_VISITED_DEFAULT. */
+  visited: "yes" | "no" | "all";
   /** Es gibt einen eigenen Besuch dieser Art (Uebernachtung/Einkehr). */
   kind?: HutStayKind;
   /** Es gibt einen eigenen Besuch in dieser Saison. */
@@ -29,13 +33,13 @@ function get(params: Params, key: string): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
 
-/** Unbekannte/ungueltige Werte werden ignoriert. */
+/** Unbekannte/ungueltige Werte werden ignoriert (fehlt visited, gilt der Standard "nur besucht"). */
 export function parseHutFilters(params: Params): HutFilters {
-  const f: HutFilters = {};
+  const f: HutFilters = { visited: HUT_VISITED_DEFAULT };
   const q = get(params, "q")?.trim();
   if (q) f.q = q.slice(0, 100);
   const visited = get(params, "visited");
-  if (visited === "yes" || visited === "no") f.visited = visited;
+  if (visited === "yes" || visited === "no" || visited === "all") f.visited = visited;
   const kind = get(params, "kind");
   if ((HUT_STAY_KINDS as readonly string[]).includes(kind ?? "")) f.kind = kind as HutStayKind;
   const season = get(params, "season");
@@ -56,7 +60,8 @@ export function parseHutFilters(params: Params): HutFilters {
 export function hutFiltersToSearchParams(f: HutFilters): URLSearchParams {
   const p = new URLSearchParams();
   if (f.q) p.set("q", f.q);
-  if (f.visited) p.set("visited", f.visited);
+  // Standard wird nicht in die URL geschrieben; "no" und "all" bleiben sichtbar
+  if (f.visited !== HUT_VISITED_DEFAULT) p.set("visited", f.visited);
   if (f.kind) p.set("kind", f.kind);
   if (f.season) p.set("season", f.season);
   if (f.range) p.set("range", f.range);
@@ -86,6 +91,7 @@ export function matchesHutFilters(hut: HutView, f: HutFilters, own: OwnVisitInde
   const visits = own.get(hut.ref) ?? [];
   if (f.visited === "yes" && visits.length === 0) return false;
   if (f.visited === "no" && visits.length > 0) return false;
+  // "all": keine Einschraenkung
   if (f.kind || f.season) {
     if (!visits.some((v) => (!f.kind || v.kind === f.kind) && (!f.season || v.season === f.season))) return false;
   }
@@ -104,7 +110,8 @@ export function filterHuts(huts: readonly HutView[], f: HutFilters, own: OwnVisi
 }
 
 export function hasActiveHutFilters(f: HutFilters): boolean {
-  return Boolean(f.q || f.visited || f.kind || f.season || f.range || f.selfCatering || f.booking || f.club);
+  // Der Standard "nur besucht" zaehlt nicht als aktiver Filter (Zuruecksetzen fuehrt genau dorthin)
+  return Boolean(f.q || f.visited !== HUT_VISITED_DEFAULT || f.kind || f.season || f.range || f.selfCatering || f.booking || f.club);
 }
 
 export const HUTS_PAGE_SIZE = 40;

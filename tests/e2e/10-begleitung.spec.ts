@@ -121,7 +121,7 @@ test.describe("Begleitung", () => {
   });
 
   test("Hüttenbesuch mit Begleitung bleibt privat; CSV-Export enthält die Begleitung", async ({ adminPage: page, beaPage }) => {
-    await page.goto("/huts");
+    await page.goto("/huts?visited=all");
     await page.getByLabel("Hütte suchen").fill("Hütte");
     await page.getByLabel("Hütte suchen").press("Enter");
     const first = page.locator('ul a[href^="/huts/"]').first();

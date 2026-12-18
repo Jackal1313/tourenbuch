@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 
 test("Hüttenbesuch im Katalog eintragen", async ({ adminPage: page }) => {
-  await page.goto("/huts");
+  await page.goto("/huts?visited=all");
   await page.getByLabel("Hütte suchen").fill("Hütte");
   await page.getByLabel("Hütte suchen").press("Enter");
   const first = page.locator('ul a[href^="/huts/"]').first();
@@ -34,7 +34,7 @@ test("Hüttenbesuch im Katalog eintragen", async ({ adminPage: page }) => {
 });
 
 test("Kommentar für alle, Änderungsvorschlag vom Nutzer, Übernahme durch Admin", async ({ adminPage, beaPage }) => {
-  await beaPage.goto("/huts");
+  await beaPage.goto("/huts?visited=all");
   await beaPage.getByLabel("Hütte suchen").fill("Hütte");
   await beaPage.getByLabel("Hütte suchen").press("Enter");
   const first = beaPage.locator('ul a[href^="/huts/"]').first();

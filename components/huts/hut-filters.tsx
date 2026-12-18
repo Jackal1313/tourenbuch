@@ -39,10 +39,10 @@ function HutFiltersForm({ filters, ranges, showHutres }: { filters: HutFilters; 
         )}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-        <NativeSelect name="visited" defaultValue={filters.visited ?? ""} onChange={submit} aria-label="Besucht">
-          <option value="">Besucht und unbesucht</option>
+        <NativeSelect name="visited" defaultValue={filters.visited} onChange={submit} aria-label="Besucht">
           <option value="yes">Nur besucht</option>
           <option value="no">Nur unbesucht</option>
+          <option value="all">Besucht und unbesucht</option>
         </NativeSelect>
         <NativeSelect name="kind" defaultValue={filters.kind ?? ""} onChange={submit} aria-label="Übernachtung oder Einkehr">
           <option value="">Übernachtung und Einkehr</option>
