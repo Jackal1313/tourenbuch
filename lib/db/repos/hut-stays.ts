@@ -31,11 +31,15 @@ interface TourMeta {
   type: string;
 }
 
-/** Vorschlaege ohne Namen; zusaetzlich Tourart je Tour (fuer die Saison). */
+/**
+ * Vorschlaege ohne Namen; zusaetzlich Tourart je Tour (fuer die Saison) und die Menge der Dismissal-Schluessel
+ * (`stayKey` je Nacht bzw. Einkehr). Mit `ignoreDismissals` werden auch abgelehnte Vorschlaege geliefert.
+ */
 async function computeStaySuggestions(
   userId: string,
   tx: Reader = db,
-): Promise<{ suggestions: StaySuggestion[]; tourMeta: Map<string, TourMeta> }> {
+  opts: { ignoreDismissals?: boolean } = {},
+): Promise<{ suggestions: StaySuggestion[]; tourMeta: Map<string, TourMeta>; dismissed: Set<string> }> {
   const rows = await tx
     .select({
       id: tours.id,
@@ -63,7 +67,7 @@ async function computeStaySuggestions(
     )
     .orderBy(asc(tours.id), asc(tourTrackHuts.sortOrder));
   const tourMeta = new Map<string, TourMeta>();
-  if (!rows.length) return { suggestions: [], tourMeta };
+  if (!rows.length) return { suggestions: [], tourMeta, dismissed: new Set() };
 
   const inputs = new Map<string, TourStayInput>();
   for (const r of rows) {
@@ -94,12 +98,12 @@ async function computeStaySuggestions(
   ]);
   const visits: ExistingVisit[] = visitRows.map((v) => ({ hutRef: v.hutRef, date: v.date, nights: v.nights }));
   const dismissed = new Set(dismissalRows.map((d) => stayKey(d.kind, d.hutRef, d.date)));
-  return { suggestions: buildStaySuggestions([...inputs.values()], visits, dismissed), tourMeta };
+  const suggestions = buildStaySuggestions([...inputs.values()], visits, opts.ignoreDismissals ? new Set() : dismissed);
+  return { suggestions, tourMeta, dismissed };
 }
 
-/** Offene Vorschlaege fuer Einkehr/Uebernachtung aus den Tracks eigener, gemachter Touren. */
-export async function listStaySuggestions(userId: string): Promise<StaySuggestionView[]> {
-  const { suggestions } = await computeStaySuggestions(userId);
+/** Namen anreichern; Eintraege ohne Huette (z. B. geloeschte eigene) entfallen. */
+async function withHutNames(userId: string, suggestions: readonly StaySuggestion[]): Promise<StaySuggestionView[]> {
   if (!suggestions.length) return [];
   const names = await resolveHutNames(userId, suggestions.map((s) => s.hutRef));
   const out: StaySuggestionView[] = [];
@@ -109,6 +113,24 @@ export async function listStaySuggestions(userId: string): Promise<StaySuggestio
     out.push({ ...s, hutName, hutEle: getCatalogHut(s.hutRef)?.ele ?? null });
   }
   return out;
+}
+
+/** Dismissal-Zeilen eines Vorschlags: je Nacht bzw. Einkehr eine. */
+function dismissalSpan(s: StaySuggestion) {
+  return Array.from({ length: s.kind === "overnight" ? Math.max(1, s.nights) : 1 }, (_, i) => ({ date: addDays(s.date, i), kind: s.kind }));
+}
+
+/** Offene Vorschlaege fuer Einkehr/Uebernachtung aus den Tracks eigener, gemachter Touren. */
+export async function listStaySuggestions(userId: string): Promise<StaySuggestionView[]> {
+  const { suggestions } = await computeStaySuggestions(userId);
+  return withHutNames(userId, suggestions);
+}
+
+/** Wegen eines Dismissals ausgeblendete Vorschlaege (Uebernachtung: mindestens eine Nacht abgelehnt). */
+export async function listDismissedStaySuggestions(userId: string): Promise<StaySuggestionView[]> {
+  const { suggestions, dismissed } = await computeStaySuggestions(userId, db, { ignoreDismissals: true });
+  const hit = suggestions.filter((s) => dismissalSpan(s).some((d) => dismissed.has(stayKey(d.kind, s.hutRef, d.date))));
+  return withHutNames(userId, hit);
 }
 
 export type StayAcceptResult =
@@ -185,14 +207,29 @@ export async function dismissStaySuggestions(userId: string, keys: readonly stri
   if (!wanted.size || wanted.size > MAX_PICKS) return 0;
   const { suggestions } = await computeStaySuggestions(userId);
   const hit = suggestions.filter((s) => wanted.has(s.key));
-  const values = hit.flatMap((s) =>
-    Array.from({ length: s.kind === "overnight" ? Math.max(1, s.nights) : 1 }, (_, i) => ({
-      userId,
-      hutRef: s.hutRef as HutRef,
-      date: addDays(s.date, i),
-      kind: s.kind,
-    })),
-  );
+  const values = hit.flatMap((s) => dismissalSpan(s).map((d) => ({ userId, hutRef: s.hutRef as HutRef, date: d.date, kind: d.kind })));
   if (values.length) await db.insert(hutStayDismissals).values(values).onConflictDoNothing();
+  return hit.length;
+}
+
+/** Abgelehnte Vorschlaege wiederherstellen (Dismissal-Zeilen loeschen). Rueckgabe: Anzahl wiederhergestellter Vorschlaege. */
+export async function restoreStaySuggestions(userId: string, keys: readonly string[]): Promise<number> {
+  const wanted = new Set(keys);
+  if (!wanted.size || wanted.size > MAX_PICKS) return 0;
+  const hit = (await listDismissedStaySuggestions(userId)).filter((s) => wanted.has(s.key));
+  for (const s of hit) {
+    for (const d of dismissalSpan(s)) {
+      await db
+        .delete(hutStayDismissals)
+        .where(
+          and(
+            eq(hutStayDismissals.userId, userId),
+            eq(hutStayDismissals.hutRef, s.hutRef as HutRef),
+            eq(hutStayDismissals.date, d.date),
+            eq(hutStayDismissals.kind, d.kind),
+          ),
+        );
+    }
+  }
   return hit.length;
 }

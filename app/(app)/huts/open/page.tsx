@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeftIcon, CheckCircle2Icon } from "lucide-react";
+import { DismissedStays } from "@/components/huts/dismissed-stays";
 import { StaySuggestions } from "@/components/huts/stay-suggestions";
 import { Button } from "@/components/ui/button";
-import { listStaySuggestions } from "@/lib/db/repos/hut-stays";
+import { listDismissedStaySuggestions, listStaySuggestions } from "@/lib/db/repos/hut-stays";
 import { listToursWithOpenHuts } from "@/lib/db/repos/tour-huts";
 import { formatDateDE } from "@/lib/dates";
 import { requireUser } from "@/lib/session";
@@ -12,7 +13,11 @@ export const metadata: Metadata = { title: "Hütten-Vorschläge" };
 
 export default async function OpenHutsPage() {
   const user = await requireUser();
-  const [suggestions, tours] = await Promise.all([listStaySuggestions(user.id), listToursWithOpenHuts(user.id, { includeTrack: false })]);
+  const [suggestions, dismissed, tours] = await Promise.all([
+    listStaySuggestions(user.id),
+    listDismissedStaySuggestions(user.id),
+    listToursWithOpenHuts(user.id, { includeTrack: false }),
+  ]);
 
   return (
     <div className="space-y-5">
@@ -47,6 +52,7 @@ export default async function OpenHutsPage() {
         ) : (
           <StaySuggestions suggestions={suggestions} />
         )}
+        {dismissed.length > 0 && <DismissedStays suggestions={dismissed} />}
       </section>
 
       {tours.length > 0 && (

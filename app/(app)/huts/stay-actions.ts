@@ -2,7 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { fail, ok, type ActionState } from "@/lib/action-state";
-import { acceptStaySuggestions, dismissStaySuggestions, listStaySuggestions, type StayAcceptResult } from "@/lib/db/repos/hut-stays";
+import {
+  acceptStaySuggestions,
+  dismissStaySuggestions,
+  listDismissedStaySuggestions,
+  listStaySuggestions,
+  restoreStaySuggestions,
+  type StayAcceptResult,
+} from "@/lib/db/repos/hut-stays";
 import { requireUser } from "@/lib/session";
 import { HUT_STAY_KINDS, type HutStayKind } from "@/lib/types";
 
@@ -60,4 +67,19 @@ export async function dismissStaySuggestionsAction(_prev: ActionState, formData:
   if (!n) return fail(ERRORS.not_available);
   refresh(tourIds);
   return ok(`${n} Vorschlag/Vorschläge ausgeblendet.`);
+}
+
+/** Abgelehnte Vorschläge wiederherstellen (wieder als offene Vorschläge anzeigen). */
+export async function restoreStaySuggestionsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const keys = [...new Set(formData.getAll("pick").map(String))];
+  if (!keys.length) return fail(ERRORS.nothing_selected);
+  const set = new Set(keys);
+  const tourIds = [
+    ...new Set((await listDismissedStaySuggestions(user.id)).filter((s) => set.has(s.key)).flatMap((s) => s.tours.map((t) => t.id))),
+  ];
+  const n = await restoreStaySuggestions(user.id, keys);
+  if (!n) return fail(ERRORS.not_available);
+  refresh(tourIds);
+  return ok(n === 1 ? "Vorschlag wiederhergestellt." : `${n} Vorschläge wiederhergestellt.`);
 }

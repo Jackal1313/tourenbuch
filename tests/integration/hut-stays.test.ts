@@ -144,6 +144,26 @@ describe.skipIf(!TEST_DB)("Huetten-Aufenthalte aus dem Track (Integration)", () 
     expect((await m.stays.listStaySuggestions(u.a)).filter((x) => x.hutRef === hutStop)).toEqual([]);
   });
 
+  it("Abgelehnte Vorschlaege sind einsehbar und lassen sich wiederherstellen (nur eigene)", async () => {
+    const [s] = (await m.stays.listDismissedStaySuggestions(u.a)).filter((x) => x.hutRef === hutStop);
+    expect(s).toMatchObject({ kind: "stop", date: "2026-07-15", hutName: "Mittagsalm" });
+    expect(await m.stays.listDismissedStaySuggestions(u.b)).toEqual([]);
+    // fremder Nutzer aendert nichts
+    expect(await m.stays.restoreStaySuggestions(u.b, [s!.key])).toBe(0);
+    expect(await m.db.db.select().from(m.schema.hutStayDismissals)).toHaveLength(1);
+    expect(await m.stays.restoreStaySuggestions(u.a, ["stop|custom:x|2026-01-01"])).toBe(0);
+    // wiederherstellen: wieder offen, nicht mehr abgelehnt
+    expect(await m.stays.restoreStaySuggestions(u.a, [s!.key])).toBe(1);
+    expect((await m.stays.listDismissedStaySuggestions(u.a)).filter((x) => x.hutRef === hutStop)).toEqual([]);
+    expect((await m.stays.listStaySuggestions(u.a)).filter((x) => x.hutRef === hutStop)).toHaveLength(1);
+    expect(await m.db.db.select().from(m.schema.hutStayDismissals)).toHaveLength(0);
+    expect(await m.stays.restoreStaySuggestions(u.a, [s!.key])).toBe(0); // nichts mehr abgelehnt
+    // erneut ablehnen: umgekehrt
+    expect(await m.stays.dismissStaySuggestions(u.a, [s!.key])).toBe(1);
+    expect((await m.stays.listDismissedStaySuggestions(u.a)).filter((x) => x.hutRef === hutStop)).toHaveLength(1);
+    expect((await m.stays.listStaySuggestions(u.a)).filter((x) => x.hutRef === hutStop)).toEqual([]);
+  });
+
   it("ohne Zeitstempel (nur vereinfachter Track) gibt es keine Einkehr", async () => {
     const id = await mkTour(u.a, { title: "Ohne Zeit", date: "2026-08-01", track: [[20.02, 20], [20.0003, 20], [20.0003, 20.0001], [20.02, 20]] });
     const [row] = await m.db.db.select().from(m.schema.tourTrackHuts).where(m.orm.eq(m.schema.tourTrackHuts.tourId, id));
