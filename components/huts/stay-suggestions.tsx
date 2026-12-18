@@ -16,12 +16,24 @@ import { HUT_STAY_KIND_LABELS } from "@/lib/labels";
 import type { StaySuggestionView } from "@/lib/db/repos/hut-stays";
 import { HUT_STAY_KINDS, type HutStayKind } from "@/lib/types";
 
+/** Bearbeiteter Stand einer Karte (Art, Datum, Nächte). */
+type Draft = { kind: HutStayKind; date: string; nights: string };
+
+function initialDraft(s: StaySuggestionView): Draft {
+  return { kind: s.kind, date: s.date, nights: String(Math.max(1, s.nights)) };
+}
+
 /**
  * Hütten-Vorschläge aus den GPX-Tracks gemachter Touren (nur Besitzer).
  * Nichts ist vorausgewählt, nichts wird ohne "Übernehmen" eingetragen.
+ * Der Stand der Karten liegt hier, damit Sammel- und Einzel-Formulare dieselben Werte senden
+ * und die Formulare nicht ineinander verschachtelt werden müssen.
  */
 export function StaySuggestions({ suggestions }: { suggestions: StaySuggestionView[] }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
+    Object.fromEntries(suggestions.map((s) => [s.key, initialDraft(s)])),
+  );
   const togglePick = (key: string, on: boolean) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -30,7 +42,12 @@ export function StaySuggestions({ suggestions }: { suggestions: StaySuggestionVi
       return next;
     });
   const clearPicked = () => setPicked(new Set());
-  const none = picked.size === 0;
+  const updateDraft = (key: string, patch: Partial<Draft>) =>
+    setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
+
+  const pickedKeys = [...picked];
+  const none = pickedKeys.length === 0;
+  const dateMissing = pickedKeys.some((key) => !drafts[key].date);
 
   return (
     <Card>
@@ -44,15 +61,25 @@ export function StaySuggestions({ suggestions }: { suggestions: StaySuggestionVi
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        <ul className="space-y-2">
+          {suggestions.map((s) => (
+            <StaySuggestionItem
+              key={s.key}
+              suggestion={s}
+              draft={drafts[s.key]}
+              checked={picked.has(s.key)}
+              onToggle={(on) => togglePick(s.key, on)}
+              onDraftChange={(patch) => updateDraft(s.key, patch)}
+            />
+          ))}
+        </ul>
         <ActionForm action={acceptStaySuggestionsAction} className="space-y-3" onSuccess={clearPicked}>
           {(pending) => (
             <>
-              <ul className="space-y-2">
-                {suggestions.map((s) => (
-                  <StaySuggestionItem key={s.key} suggestion={s} checked={picked.has(s.key)} onToggle={(on) => togglePick(s.key, on)} />
-                ))}
-              </ul>
-              <Button type="submit" disabled={pending || none}>
+              {pickedKeys.map((key) => (
+                <DraftFields key={key} id={key} draft={drafts[key]} />
+              ))}
+              <Button type="submit" disabled={pending || none || dateMissing}>
                 {pending ? "Wird gespeichert …" : "Übernehmen"}
               </Button>
             </>
@@ -61,7 +88,7 @@ export function StaySuggestions({ suggestions }: { suggestions: StaySuggestionVi
         <ActionForm action={dismissStaySuggestionsAction} resetOnSuccess={false} onSuccess={clearPicked}>
           {(pending) => (
             <>
-              {[...picked].map((key) => (
+              {pickedKeys.map((key) => (
                 <input key={key} type="hidden" name="pick" value={key} />
               ))}
               <Button type="submit" variant="ghost" size="sm" disabled={pending || none}>
@@ -75,24 +102,38 @@ export function StaySuggestions({ suggestions }: { suggestions: StaySuggestionVi
   );
 }
 
+/** Hidden-Felder für "Übernehmen" einer Karte (pick, kind, date, nights nur bei Übernachtung). */
+function DraftFields({ id, draft }: { id: string; draft: Draft }) {
+  return (
+    <>
+      <input type="hidden" name="pick" value={id} />
+      <input type="hidden" name={`kind:${id}`} value={draft.kind} />
+      <input type="hidden" name={`date:${id}`} value={draft.date} />
+      {draft.kind === "overnight" && <input type="hidden" name={`nights:${id}`} value={draft.nights} />}
+    </>
+  );
+}
+
 function StaySuggestionItem({
   suggestion: s,
+  draft,
   checked,
   onToggle,
+  onDraftChange,
 }: {
   suggestion: StaySuggestionView;
+  draft: Draft;
   checked: boolean;
   onToggle: (on: boolean) => void;
+  onDraftChange: (patch: Partial<Draft>) => void;
 }) {
-  const [kind, setKind] = useState<HutStayKind>(s.kind);
-  const overnight = kind === "overnight";
+  const overnight = draft.kind === "overnight";
   return (
     <li className="space-y-2 rounded-lg border bg-card p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="flex min-h-9 cursor-pointer items-center gap-2 font-medium">
           <input
             type="checkbox"
-            name="pick"
             value={s.key}
             checked={checked}
             onChange={(e) => onToggle(e.currentTarget.checked)}
@@ -129,7 +170,12 @@ function StaySuggestionItem({
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <label className="space-y-1 text-xs text-muted-foreground">
           Art
-          <NativeSelect name={`kind:${s.key}`} aria-label={`Art für ${s.hutName}`} value={kind} onChange={(e) => setKind(e.currentTarget.value as HutStayKind)}>
+          <NativeSelect
+            name={`kind:${s.key}`}
+            aria-label={`Art für ${s.hutName}`}
+            value={draft.kind}
+            onChange={(e) => onDraftChange({ kind: e.currentTarget.value as HutStayKind })}
+          >
             {HUT_STAY_KINDS.map((k) => (
               <option key={k} value={k}>
                 {HUT_STAY_KIND_LABELS[k]}
@@ -139,14 +185,50 @@ function StaySuggestionItem({
         </label>
         <label className="space-y-1 text-xs text-muted-foreground">
           {overnight ? "Erste Nacht" : "Datum"}
-          <DateInputDE name={`date:${s.key}`} defaultValue={s.date} aria-label={`Datum für ${s.hutName}`} />
+          <DateInputDE
+            name={`date:${s.key}`}
+            value={draft.date}
+            onChange={(iso) => onDraftChange({ date: iso })}
+            aria-label={`Datum für ${s.hutName}`}
+          />
         </label>
         {overnight && (
           <label className="space-y-1 text-xs text-muted-foreground">
             Nächte
-            <Input type="number" inputMode="numeric" min={1} step={1} name={`nights:${s.key}`} aria-label={`Nächte für ${s.hutName}`} defaultValue={Math.max(1, s.nights)} />
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              name={`nights:${s.key}`}
+              aria-label={`Nächte für ${s.hutName}`}
+              value={draft.nights}
+              onChange={(e) => onDraftChange({ nights: e.currentTarget.value })}
+            />
           </label>
         )}
+      </div>
+      <div className="flex justify-end gap-2">
+        <ActionForm action={acceptStaySuggestionsAction} className="flex">
+          {(pending) => (
+            <>
+              <DraftFields id={s.key} draft={draft} />
+              <Button type="submit" size="sm" disabled={pending || !draft.date} aria-label={`${s.hutName} übernehmen`}>
+                Übernehmen
+              </Button>
+            </>
+          )}
+        </ActionForm>
+        <ActionForm action={dismissStaySuggestionsAction} resetOnSuccess={false} className="flex">
+          {(pending) => (
+            <>
+              <input type="hidden" name="pick" value={s.key} />
+              <Button type="submit" variant="ghost" size="sm" disabled={pending} aria-label={`${s.hutName} ablehnen`}>
+                Ablehnen
+              </Button>
+            </>
+          )}
+        </ActionForm>
       </div>
     </li>
   );
